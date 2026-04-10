@@ -1,5 +1,7 @@
 """PDF ingestion using PyMuPDF — extracts raw text and detects handwritten PDFs."""
 
+import os
+
 import fitz  # PyMuPDF
 
 
@@ -7,17 +9,36 @@ import fitz  # PyMuPDF
 # the PDF is likely scanned/handwritten with no embedded text.
 _MIN_CHARS_PER_PAGE = 100
 
+_ALLOWED_EXTENSIONS = {".pdf"}
 
-def extract_text(pdf_path: str) -> str:
+
+def extract_text(pdf_source: str | bytes) -> str:
     """
     Extract all embedded text from a PDF.
 
+    Args:
+        pdf_source: Either a file path (str) or raw PDF bytes (bytes).
+                    Bytes mode is used by the FastAPI endpoint to avoid
+                    writing uploaded files to disk.
+
     Raises:
-        ValueError: if the PDF appears to be handwritten or scanned
-                    (insufficient embedded text).
-        FileNotFoundError: if the path does not exist.
+        ValueError: if the file extension is not .pdf (path mode only),
+                    if the PDF has no pages, or if it appears handwritten/scanned.
+        FileNotFoundError: if the path does not exist (path mode only).
     """
-    doc = fitz.open(pdf_path)
+    if isinstance(pdf_source, str):
+        ext = os.path.splitext(pdf_source)[1].lower()
+        if ext not in _ALLOWED_EXTENSIONS:
+            raise ValueError(
+                f"Unsupported file type '{ext}'. Only PDF files are accepted."
+            )
+        if not os.path.exists(pdf_source):
+            raise FileNotFoundError(f"File not found: '{pdf_source}'")
+        doc = fitz.open(pdf_source)
+    else:
+        # bytes path — used by the API (uploaded file content)
+        doc = fitz.open(stream=pdf_source, filetype="pdf")
+
     pages = list(doc)
 
     if not pages:

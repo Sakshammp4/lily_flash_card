@@ -8,7 +8,20 @@ import pytest
 
 from pipeline.chunk import chunk_text
 from pipeline.generate import Flashcard
+from pipeline.ingest import extract_text
 from pipeline.output import build_deck_json, save_deck
+
+
+# ── ingest.py ─────────────────────────────────────────────────────────────────
+
+def test_ingest_rejects_non_pdf_extension():
+    with pytest.raises(ValueError, match="Unsupported file type"):
+        extract_text("notes.docx")
+
+
+def test_ingest_raises_on_missing_file():
+    with pytest.raises(FileNotFoundError):
+        extract_text("data/does_not_exist.pdf")
 
 
 # ── chunk.py ──────────────────────────────────────────────────────────────────

@@ -176,11 +176,19 @@ def _build_llm() -> ChatGroq:
 def generate_cards_for_chunk(chunk: str) -> list[Flashcard]:
     """
     Call the LLM for a single text chunk and return parsed Flashcard objects.
-    Returns an empty list if the LLM output cannot be parsed.
+
+    Raises:
+        EnvironmentError: if GROQ_API_KEY is missing.
+        RuntimeError: if the LLM call fails (API error, rate limit, etc.).
+        ValueError: if the LLM returns output that cannot be parsed into cards.
     """
     llm = _build_llm()
     chain = _PROMPT | llm
-    response = chain.invoke({"chunk": chunk})
+
+    try:
+        response = chain.invoke({"chunk": chunk})
+    except Exception as e:
+        raise RuntimeError(f"LLM API call failed: {e}") from e
 
     raw = response.content.strip()
     # Strip accidental markdown code fences
@@ -191,18 +199,29 @@ def generate_cards_for_chunk(chunk: str) -> list[Flashcard]:
 
     try:
         cards_data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"LLM returned invalid JSON: {e}\nRaw output: {raw[:200]}") from e
+
+    try:
         return [Flashcard(**card) for card in cards_data]
-    except (json.JSONDecodeError, Exception):
-        return []
+    except Exception as e:
+        raise ValueError(f"Card schema validation failed: {e}") from e
 
 
 def generate_deck(chunks: list[str]) -> list[Flashcard]:
     """
     Generate flashcards for all chunks and return the combined deck.
-    Skips chunks that produce no parseable cards.
+    Logs a warning for chunks that fail but continues processing the rest.
     """
     deck: list[Flashcard] = []
-    for chunk in chunks:
-        cards = generate_cards_for_chunk(chunk)
-        deck.extend(cards)
+    failed = 0
+    for i, chunk in enumerate(chunks, 1):
+        try:
+            cards = generate_cards_for_chunk(chunk)
+            deck.extend(cards)
+        except (RuntimeError, ValueError) as e:
+            failed += 1
+            print(f"      WARNING: chunk {i}/{len(chunks)} skipped — {e}")
+    if failed:
+        print(f"      {failed}/{len(chunks)} chunks failed. Cards generated from the rest.")
     return deck

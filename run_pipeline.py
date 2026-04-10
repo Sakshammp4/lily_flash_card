@@ -28,7 +28,7 @@ def main():
     print(f"[1/4] Extracting text from: {args.pdf}")
     try:
         text = extract_text(args.pdf)
-    except ValueError as e:
+    except (ValueError, FileNotFoundError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)
     print(f"      Extracted {len(text):,} characters.")

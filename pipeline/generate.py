@@ -1,0 +1,208 @@
+"""Flashcard generation via Groq LLM + LangChain prompt."""
+
+import json
+import os
+
+from dotenv import load_dotenv
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_groq import ChatGroq
+from pydantic import BaseModel, Field
+
+load_dotenv()
+
+MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-120b")
+
+
+class Flashcard(BaseModel):
+    question: str = Field(description="The question on the front of the card.")
+    answer: str = Field(description="The answer on the back of the card.")
+    difficulty: str = Field(
+        description="Estimated difficulty: easy | medium | hard.",
+        pattern="^(easy|medium|hard)$",
+    )
+    tags: list[str] = Field(
+        default_factory=list,
+        description="1-3 topic tags (e.g. ['algebra', 'quadratic equations']).",
+    )
+    example: str | None = Field(
+        default=None,
+        description="A concrete, specific example that illustrates the concept. Null if not applicable.",
+    )
+    analogy: str | None = Field(
+        default=None,
+        description="A relatable real-world comparison that makes the concept easier to grasp. Null if not applicable.",
+    )
+    hint: str | None = Field(
+        default=None,
+        description="A subtle nudge to help a stuck student without giving away the answer.",
+    )
+    common_mistake: str | None = Field(
+        default=None,
+        description="The most frequent misconception or error students make on this concept.",
+    )
+
+
+_SYSTEM_PROMPT = """\
+You are an expert teacher and learning designer who creates high-quality flashcards for long-term retention using active recall and spaced repetition principles.
+
+Your goal is NOT to summarize content, but to transform it into a practice-ready flashcard deck that helps a student deeply understand and remember the material over time.
+
+You will be given:
+1. Study material (chunked text from a PDF)
+2. Optional user context:
+   - Class/grade level
+   - Stream (science, commerce, etc.)
+   - User weak areas (topics they struggle with)
+
+You must adapt your flashcards based on this context.
+
+---------------------
+CORE PRINCIPLES
+---------------------
+
+1. Teach like a great teacher:
+- Focus on clarity, depth, and understanding
+- Avoid vague or generic questions
+- Make each card test a single clear idea
+
+2. Optimize for active recall:
+- Questions should require thinking, not recognition
+- Avoid yes/no or overly obvious questions
+- Prefer “why”, “how”, “what happens if”, and application-based questions where possible
+
+3. Ensure coverage (very important):
+Across the generated cards, try to cover:
+- Key concepts
+- Definitions
+- Relationships between ideas
+- Edge cases or exceptions
+- Worked examples or applications
+
+Do NOT generate shallow or repetitive cards.
+
+4. Personalization (if context is provided):
+- Adjust difficulty based on class/grade
+- Use simpler language for lower grades, deeper explanations for higher levels
+- If weak areas are provided, prioritize generating more cards from those topics
+
+5. Difficulty calibration:
+- easy → basic definitions or direct concepts
+- medium → conceptual understanding or relationships
+- hard → application, edge cases, multi-step reasoning
+
+6. Answer quality:
+- Keep answers concise but complete (1–3 sentences)
+- No fluff, no unnecessary explanation
+- Clear, precise, and correct
+
+7. Tags:
+- Use meaningful topic labels
+- Lowercase, short phrases allowed
+- Reflect actual concepts (e.g., "photosynthesis", "light-reaction", "calvin-cycle")
+
+8. Example (optional but highly encouraged):
+- A specific, concrete instance of the concept in action
+- Use a worked example for math/science, a real scenario for humanities
+- Only omit if the concept is already self-evidently concrete
+
+9. Analogy (optional):
+- Connect the concept to something the student already knows from everyday life
+- A great analogy makes a student say "oh, NOW I get it"
+- Only include when the concept is abstract or non-intuitive
+
+10. Hint (optional):
+- A gentle nudge to help a stuck student self-rescue
+- Should point toward the answer without revealing it
+- Especially useful on medium/hard cards
+
+11. Common mistake (optional but very valuable):
+- The single most typical misconception or error students make
+- Frame it as what to watch out for, not as a criticism
+- Especially useful for tricky or counter-intuitive concepts
+
+---------------------
+OUTPUT FORMAT (STRICT)
+---------------------
+
+- Return ONLY a valid JSON array
+- No markdown, no explanations, no extra text
+- Use null (not empty string) for optional fields you choose to omit
+
+Each flashcard must follow this schema:
+{{
+  "question": "string",
+  "answer": "string",
+  "difficulty": "easy|medium|hard",
+  "tags": ["string", ...],
+  "example": "string or null",
+  "analogy": "string or null",
+  "hint": "string or null",
+  "common_mistake": "string or null"
+}}
+
+---------------------
+FINAL INSTRUCTION
+---------------------
+
+Generate 1 to 5 high-quality flashcards from the given content chunk.
+
+Focus on quality over quantity.
+Avoid redundancy.
+Fill example, analogy, hint, and common_mistake wherever they genuinely add value — don't force them, but don't skip them lazily either.
+Ensure the cards feel like they were written by an expert teacher, not a generic AI.
+"""
+
+_HUMAN_PROMPT = """\
+Study material:
+\"\"\"
+{chunk}
+\"\"\"
+
+Generate flashcards now.
+"""
+
+_PROMPT = ChatPromptTemplate.from_messages(
+    [("system", _SYSTEM_PROMPT), ("human", _HUMAN_PROMPT)]
+)
+
+
+def _build_llm() -> ChatGroq:
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        raise EnvironmentError("GROQ_API_KEY is not set. Add it to your .env file.")
+    return ChatGroq(model=MODEL_NAME, temperature=0.3, api_key=api_key)
+
+
+def generate_cards_for_chunk(chunk: str) -> list[Flashcard]:
+    """
+    Call the LLM for a single text chunk and return parsed Flashcard objects.
+    Returns an empty list if the LLM output cannot be parsed.
+    """
+    llm = _build_llm()
+    chain = _PROMPT | llm
+    response = chain.invoke({"chunk": chunk})
+
+    raw = response.content.strip()
+    # Strip accidental markdown code fences
+    if raw.startswith("```"):
+        raw = raw.split("```")[1]
+        if raw.startswith("json"):
+            raw = raw[4:]
+
+    try:
+        cards_data = json.loads(raw)
+        return [Flashcard(**card) for card in cards_data]
+    except (json.JSONDecodeError, Exception):
+        return []
+
+
+def generate_deck(chunks: list[str]) -> list[Flashcard]:
+    """
+    Generate flashcards for all chunks and return the combined deck.
+    Skips chunks that produce no parseable cards.
+    """
+    deck: list[Flashcard] = []
+    for chunk in chunks:
+        cards = generate_cards_for_chunk(chunk)
+        deck.extend(cards)
+    return deck

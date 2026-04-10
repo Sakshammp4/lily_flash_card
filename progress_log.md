@@ -48,6 +48,35 @@ Files added: `pipeline/ingest.py`, `pipeline/chunk.py`, `pipeline/generate.py`, 
 
 ---
 
+### [2026-04-10] — Phase 1 Hardening: Error Handling Audit + Phase 2 Prep
+
+**WHAT changed:** `pipeline/ingest.py`, `pipeline/generate.py`, `run_pipeline.py`, `tests/test_pipeline.py`
+
+**WHY it changed:** Full end-to-end audit before closing Phase 1 revealed 4 gaps: crash on missing file, silent acceptance of non-PDF inputs, silent swallowing of per-chunk LLM failures, and incompatibility with FastAPI's bytes-based file uploads.
+
+**HOW it was done:**
+
+1. **pipeline/ingest.py** — `extract_text` now accepts `str | bytes`. In path mode: validates `.pdf` extension (raises `ValueError` for anything else), explicitly checks `os.path.exists` before calling `fitz.open` (raises `FileNotFoundError` with a clean message). In bytes mode: calls `fitz.open(stream=pdf_bytes, filetype="pdf")` — used by the FastAPI endpoint so uploaded files don't need to be written to disk first.
+
+2. **pipeline/generate.py** — `generate_cards_for_chunk` now raises specific exceptions instead of swallowing them: `RuntimeError` for LLM API failures (rate limit, network, bad key), `ValueError` for unparseable JSON or schema validation failures. `generate_deck` catches these per-chunk, prints a visible `WARNING: chunk N/M skipped — <reason>` line, and continues processing remaining chunks.
+
+3. **run_pipeline.py** — `except ValueError` expanded to `except (ValueError, FileNotFoundError)` to surface the new file-not-found error cleanly.
+
+4. **tests/test_pipeline.py** — 2 new error-path tests added: `test_ingest_rejects_non_pdf_extension` and `test_ingest_raises_on_missing_file`. Total: **10 tests, all passing**.
+
+**Bugs fixed:**
+
+| # | Bug | Location | Root Cause | Fix |
+|---|-----|----------|------------|-----|
+| 5 | Crash on missing file (unhandled `pymupdf.FileNotFoundError`) | `run_pipeline.py` | `fitz.open` raises `pymupdf.FileNotFoundError` (not stdlib), only `ValueError` was caught | Added explicit `os.path.exists` check in `ingest.py`; expanded `except` in `run_pipeline.py` |
+| 6 | Non-PDF files accepted silently | `pipeline/ingest.py` | No extension validation — `fitz.open` handles `.txt` without error | Added `_ALLOWED_EXTENSIONS = {".pdf"}` check before opening |
+| 7 | Silent chunk failures (LLM errors swallowed) | `pipeline/generate.py` | Broad `except (json.JSONDecodeError, Exception): return []` hid rate limit errors | Raised specific exceptions; `generate_deck` logs per-chunk warnings |
+| 8 | Phase 2 incompatibility — path-only `extract_text` | `pipeline/ingest.py` | FastAPI uploads arrive as bytes, not file paths | Added `str \| bytes` overload; bytes path uses `fitz.open(stream=..., filetype="pdf")` |
+
+**End-to-end test result:** `Virtual_Env.pdf` → 13 cards generated, all 10 unit tests passing, all 3 error scenarios (missing file, wrong extension, bytes input) verified manually.
+
+---
+
 ## Dependencies
 
 | Library | Version | Added | Reason |
@@ -87,13 +116,16 @@ Files added: `pipeline/ingest.py`, `pipeline/chunk.py`, `pipeline/generate.py`, 
 - LLM flashcard generation (Groq, via LangChain): working
 - JSON deck output with metadata envelope: working
 - CLI entry point (`run_pipeline.py`): working
-- Unit tests (8/8 passing, no LLM or PDF dependencies): working
+- Unit tests (10/10 passing, no LLM or PDF dependencies): working
 - End-to-end tested on a real PDF: 13 cards generated
 
 **Next steps (Phase 2 — not yet started):**
-- Add OCR support for scanned/handwritten PDFs (e.g., via `pytesseract` or a cloud vision API)
-- Expose user context parameters (`grade`, `stream`, `weak_areas`) via CLI flags and thread them into the LLM prompt
-- Add a deduplication pass to remove near-identical cards across chunks
-- Consider persisting the LLM client as a module-level singleton instead of re-building per chunk
-- Add integration tests that mock the Groq API response
-- Explore streaming output for large PDFs so the user sees cards as they are generated
+- Wrap pipeline in FastAPI: `POST /upload` accepts PDF bytes, returns deck JSON
+- Add deduplication pass to remove near-identical cards generated from overlapping chunks
+- Refactor LLM client to module-level singleton (avoids rebuilding `ChatGroq` per chunk under concurrent load)
+- Add integration tests that mock the Groq API response (CI should not need a real key)
+- Explore `StreamingResponse` for large PDFs so the user sees cards as they generate
+
+**Deferred (not Phase 2):**
+- OCR for handwritten/scanned PDFs → Phase 6 (vision LLM fallback)
+- `grade`, `stream`, `weak_areas` personalization → Phase 6 (user profiling + personalized prompts)

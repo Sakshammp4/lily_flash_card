@@ -1,16 +1,26 @@
 """Flashcard generation via Groq LLM + LangChain prompt."""
 
 import json
+import logging
 import os
+import threading
 
 from dotenv import load_dotenv
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
 from pydantic import BaseModel, Field
+from tenacity import (
+    before_sleep_log,
+    retry,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
 
 load_dotenv()
 
 MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-120b")
+logger = logging.getLogger("lilyflashcard.generate")
 
 
 class Flashcard(BaseModel):
@@ -166,23 +176,50 @@ _PROMPT = ChatPromptTemplate.from_messages(
 )
 
 
-def _build_llm() -> ChatGroq:
-    api_key = os.getenv("GROQ_API_KEY")
-    if not api_key:
-        raise EnvironmentError("GROQ_API_KEY is not set. Add it to your .env file.")
-    return ChatGroq(model=MODEL_NAME, temperature=0.3, api_key=api_key)
+_llm: ChatGroq | None = None
+_llm_lock = threading.Lock()
 
 
+def _get_llm() -> ChatGroq:
+    """
+    Return the module-level ChatGroq singleton, creating it on first call.
+
+    Double-checked locking ensures only one thread initialises the client
+    even when multiple pipeline threads start simultaneously.
+    """
+    global _llm
+    if _llm is None:
+        with _llm_lock:
+            if _llm is None:
+                api_key = os.getenv("GROQ_API_KEY")
+                if not api_key:
+                    raise EnvironmentError("GROQ_API_KEY is not set. Add it to your .env file.")
+                _llm = ChatGroq(model=MODEL_NAME, temperature=0.3, api_key=api_key)
+    return _llm
+
+
+@retry(
+    retry=retry_if_exception_type(RuntimeError),
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1, min=2, max=10),
+    before_sleep=before_sleep_log(logger, logging.WARNING),
+    reraise=True,
+)
 def generate_cards_for_chunk(chunk: str) -> list[Flashcard]:
     """
     Call the LLM for a single text chunk and return parsed Flashcard objects.
 
+    Transient API failures (RuntimeError — rate limits, network blips) are
+    retried up to 3 times with exponential backoff (2 s → 4 s → 10 s max).
+    After 3 failures the exception is re-raised so generate_deck can log a
+    warning and skip this chunk rather than crashing the whole pipeline.
+
     Raises:
-        EnvironmentError: if GROQ_API_KEY is missing.
-        RuntimeError: if the LLM call fails (API error, rate limit, etc.).
+        EnvironmentError: if GROQ_API_KEY is missing (not retried — config error).
+        RuntimeError: if the LLM call fails after all retry attempts.
         ValueError: if the LLM returns output that cannot be parsed into cards.
     """
-    llm = _build_llm()
+    llm = _get_llm()
     chain = _PROMPT | llm
 
     try:

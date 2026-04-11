@@ -33,14 +33,18 @@ class ProfileUpdateRequest(BaseModel):
     "/register",
     summary="Register a new account",
     responses={
-        200: {"description": "Account created — check your email to confirm."},
+        200: {"description": "Account created — no email confirmation required."},
         400: {"description": "Email already in use or invalid password."},
     },
 )
 async def register(body: RegisterRequest):
     try:
-        result = get_anon_client().auth.sign_up(
-            {"email": body.email, "password": body.password}
+        result = get_service_client().auth.admin.create_user(
+            {
+                "email": body.email,
+                "password": body.password,
+                "email_confirm": True,
+            }
         )
     except AuthApiError as e:
         raise HTTPException(status_code=400, detail=str(e))

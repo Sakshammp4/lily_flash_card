@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from api.dependencies import get_current_user
 from db import decks as deck_db
 from db.client import get_service_client
+from rag.store import delete_deck_embeddings
 
 router = APIRouter(prefix="/decks", tags=["Decks"])
 logger = logging.getLogger("lilyflashcard.decks")
@@ -41,3 +42,24 @@ async def get_deck(deck_id: str, user_id: str = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Deck not found.")
     logger.info(f"[{user_id[:8]}] Fetched deck {deck_id[:8]} ({deck['card_count']} cards)")
     return deck
+
+
+@router.delete(
+    "/{deck_id}",
+    summary="Delete a deck and all its data",
+    responses={
+        200: {"description": "Deck deleted successfully."},
+        401: {"description": "Missing or invalid token."},
+        404: {"description": "Deck not found or not owned by you."},
+    },
+)
+async def delete_deck(deck_id: str, user_id: str = Depends(get_current_user)):
+    deleted = deck_db.delete_deck(get_service_client(), deck_id, user_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Deck not found or access denied.")
+
+    # Clean up Pinecone embeddings — non-fatal if it fails
+    delete_deck_embeddings(deck_id)
+
+    logger.info(f"[{user_id[:8]}] Deleted deck {deck_id[:8]}")
+    return {"message": "Deck deleted."}

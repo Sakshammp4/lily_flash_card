@@ -53,6 +53,21 @@ def get_user_decks(client: Client, user_id: str) -> list[dict]:
     return result.data
 
 
+def delete_deck(client: Client, deck_id: str, user_id: str) -> bool:
+    """
+    Delete a deck and all its cards (CASCADE handles cards/card_reviews/sessions).
+    Returns True if a row was deleted, False if not found or not owned by user.
+    """
+    result = (
+        client.table("decks")
+        .delete()
+        .eq("id", deck_id)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    return bool(result.data)
+
+
 def get_deck_with_cards(client: Client, deck_id: str, user_id: str) -> dict | None:
     """Return deck + its cards, or None if not found / not owned by user."""
     deck_result = (

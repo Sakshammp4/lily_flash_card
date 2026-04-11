@@ -23,6 +23,7 @@ interface StartResponse {
   queue: SessionCard[];
   streak: number;
   total_points: number;
+  is_resumed: boolean;
 }
 
 interface ReviewResponse {
@@ -127,6 +128,7 @@ export default function SessionPage() {
 
   // Card content shown during flip — swapped at mid-flip so the transition hides the swap
   const [showAnswer, setShowAnswer] = useState(false);
+  const [isResumed, setIsResumed] = useState(false);
 
   // Feedback message after grading
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -146,12 +148,14 @@ export default function SessionPage() {
     setError("");
     setShowAnswer(false);
     setFeedback(null);
+    setIsResumed(false);
 
     api
       .post<StartResponse>("/sessions/start", { deck_id })
       .then(({ data }) => {
         sessionIdRef.current = data.session_id;
         setStreak(data.streak);
+        setIsResumed(data.is_resumed ?? false);
         if (data.queue.length === 0) {
           setPhase("empty");
         } else {
@@ -319,6 +323,18 @@ export default function SessionPage() {
 
   return (
     <div className="min-h-screen grid-bg flex flex-col">
+
+      {/* Resume banner */}
+      {isResumed && (
+        <div className="bg-[var(--color-pastel-blue)] border-b border-blue-200 px-6 py-2 flex items-center gap-2">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="text-blue-700 shrink-0">
+            <polygon points="5 3 19 12 5 21 5 3" />
+          </svg>
+          <p className="text-xs font-semibold text-blue-800">
+            Resuming your previous session — picking up where you left off.
+          </p>
+        </div>
+      )}
 
       {/* Top bar */}
       <div className="bg-white border-b border-[var(--color-border-subtle)] px-6 py-3 flex items-center gap-4">

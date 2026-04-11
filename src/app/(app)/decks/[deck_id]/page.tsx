@@ -125,14 +125,13 @@ function CardItem({ card, index }: { card: Card; index: number }) {
       >
         {/* Top row: tags + difficulty */}
         <div className="flex items-center gap-2 flex-wrap mb-3">
-          {card.tags?.map((tag) => (
-            <span
-              key={tag}
-              className="topic-tag"
-            >
-              {tag}
-            </span>
-          ))}
+          {card.tags
+            ?.filter((tag) => typeof tag === "string" && tag.length <= 60)
+            .map((tag) => (
+              <span key={tag} className="topic-tag">
+                {tag}
+              </span>
+            ))}
           <div className="ml-auto">
             <DifficultyBadge level={card.difficulty} />
           </div>
@@ -211,7 +210,10 @@ function IconSend({ className }: { className?: string }) {
 // Handles: **bold**, *italic*, `code`, - lists, numbered lists, blank lines
 
 function renderMarkdown(text: string): React.ReactNode[] {
-  const lines = text.split("\n");
+  if (!text || typeof text !== "string") return [];
+  // Hard cap prevents a maliciously large response from locking the browser
+  const safe = text.length > 8000 ? text.slice(0, 8000) + "…" : text;
+  const lines = safe.split("\n");
   const nodes: React.ReactNode[] = [];
   let i = 0;
 
@@ -497,6 +499,14 @@ export default function DeckPage() {
   }, [deck_id]);
 
   useEffect(() => {
+    // Validate deck_id is a well-formed UUID before hitting the API
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!deck_id || !UUID_RE.test(deck_id)) {
+      setError("Invalid deck.");
+      setLoading(false);
+      return;
+    }
+
     const controller = new AbortController();
     setLoading(true);
     setError("");

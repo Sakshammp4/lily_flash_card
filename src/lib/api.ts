@@ -32,8 +32,12 @@ api.interceptors.response.use(
 export default api;
 
 export function getApiError(err: unknown, fallback: string): string {
-  return (
-    (err as { response?: { data?: { detail?: string } } })?.response?.data
-      ?.detail ?? fallback
-  );
+  const detail = (err as { response?: { data?: { detail?: string } } })
+    ?.response?.data?.detail;
+  // Only surface short, plain-text messages from the backend — never raw
+  // stack traces, object dumps, or unusually long strings.
+  if (detail && typeof detail === "string" && detail.length <= 200) {
+    return detail;
+  }
+  return fallback;
 }

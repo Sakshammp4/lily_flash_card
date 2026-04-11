@@ -31,8 +31,14 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
   const [fileName, setFileName] = useState("");
 
   async function uploadFile(file: File) {
-    if (!file.name.endsWith(".pdf")) {
+    // Check MIME type (not just extension — extension can be spoofed)
+    if (file.type !== "application/pdf") {
       setError("Only PDF files are supported.");
+      return;
+    }
+    // 50 MB cap — server will also reject larger files but fail fast here
+    if (file.size > 50 * 1024 * 1024) {
+      setError("File is too large. Maximum size is 50 MB.");
       return;
     }
 

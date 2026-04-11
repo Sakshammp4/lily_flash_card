@@ -73,8 +73,8 @@ function TagInput({
   }
 
   function addCustom() {
-    const val = input.trim();
-    if (val && !tags.includes(val)) {
+    const val = input.trim().slice(0, 50);  // cap individual tag length
+    if (val && !tags.includes(val) && tags.length < 20) {
       onChange([...tags, val]);
     }
     setInput("");
@@ -161,13 +161,12 @@ export default function OnboardingPage() {
 
     try {
       await api.patch("/auth/me", {
-        class_: grade.trim(),
+        class_: grade.trim().slice(0, 50),   // cap field length
         stream,
-        subjects,
-        weak_areas: weakAreas,
+        subjects: subjects.slice(0, 20),      // max 20 subjects
+        weak_areas: weakAreas.slice(0, 20),   // max 20 weak areas
         onboarding_complete: true,
       });
-      localStorage.setItem("onboarding_complete", "true");
       router.replace("/dashboard");
     } catch (err) {
       setError(getApiError(err, "Could not save your profile. Please try again."));

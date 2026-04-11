@@ -26,6 +26,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const token = localStorage.getItem("access_token");
     const userId = localStorage.getItem("user_id");
+
+    // Reject expired tokens so the user is never silently logged in with a stale JWT
+    if (token) {
+      try {
+        const payload = JSON.parse(atob(token.split(".")[1]));
+        if (typeof payload.exp === "number" && payload.exp * 1000 < Date.now()) {
+          localStorage.removeItem("access_token");
+          localStorage.removeItem("user_id");
+          setAuth({ accessToken: null, userId: null, isLoading: false });
+          return;
+        }
+      } catch {
+        // Malformed token — treat as unauthenticated
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("user_id");
+        setAuth({ accessToken: null, userId: null, isLoading: false });
+        return;
+      }
+    }
+
     setAuth({ accessToken: token, userId, isLoading: false });
   }, []);
 

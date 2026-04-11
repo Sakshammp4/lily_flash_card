@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import api from "@/lib/api";
@@ -46,6 +46,27 @@ function IconClose({ className }: { className?: string }) {
   );
 }
 
+function IconDots({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <circle cx="5"  cy="12" r="1.5" />
+      <circle cx="12" cy="12" r="1.5" />
+      <circle cx="19" cy="12" r="1.5" />
+    </svg>
+  );
+}
+
+function IconTrash({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+      <path d="M10 11v6M14 11v6" />
+      <path d="M9 6V4h6v2" />
+    </svg>
+  );
+}
+
 interface Deck {
   id: string;
   title: string;
@@ -59,6 +80,136 @@ interface SidebarProps {
   refreshKey?: number;
   onClose?: () => void;
 }
+
+// ── Deck row with 3-dot menu ──────────────────────────────────────────────────
+
+function DeckRow({
+  deck,
+  isActive,
+  onNavigate,
+  onDeleted,
+}: {
+  deck: Deck;
+  isActive: boolean;
+  onNavigate: () => void;
+  onDeleted: (id: string) => void;
+}) {
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close menu when clicking outside
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleClick(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+        setConfirming(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [menuOpen]);
+
+  async function handleDelete() {
+    setDeleting(true);
+    try {
+      await api.delete(`/decks/${deck.id}`);
+      onDeleted(deck.id);
+      // If currently viewing the deleted deck, go to dashboard
+      if (window.location.pathname.startsWith(`/decks/${deck.id}`)) {
+        router.replace("/dashboard");
+      }
+    } catch {
+      // Silently fail — deck list will still refresh
+    } finally {
+      setDeleting(false);
+      setMenuOpen(false);
+      setConfirming(false);
+    }
+  }
+
+  return (
+    <div className="relative group mb-1">
+      <Link
+        href={`/decks/${deck.id}`}
+        onClick={onNavigate}
+        className={`flex items-center justify-between px-3 py-2.5 rounded-xl transition-all animate-fade-in pr-8 ${
+          isActive
+            ? "bg-[var(--color-brand-yellow)]/20 border-l-2 border-[var(--color-brand-yellow)] shadow-[2px_2px_0_0_rgba(212,160,23,0.3)]"
+            : "hover:bg-[var(--color-brand-black)]/5 border-l-2 border-transparent"
+        }`}
+      >
+        <span className={`text-sm font-medium truncate max-w-[120px] ${
+          isActive ? "text-[var(--color-brand-black)] font-semibold" : "text-[var(--color-text-primary)] group-hover:text-[var(--color-brand-black)]"
+        }`}>
+          {deck.title}
+        </span>
+        <span className={`text-[10px] font-mono px-2 py-0.5 rounded-lg shrink-0 ml-2 ${
+          isActive ? "bg-[var(--color-brand-yellow)] text-white" : "bg-[var(--color-brand-black)]/10 text-[var(--color-text-muted)]"
+        }`}>
+          {deck.card_count}
+        </span>
+      </Link>
+
+      {/* 3-dot trigger — always visible on active, hover on others */}
+      <div className="absolute right-1.5 top-1/2 -translate-y-1/2" ref={menuRef}>
+        <button
+          onClick={(e) => { e.preventDefault(); setMenuOpen((v) => !v); setConfirming(false); }}
+          className={`p-1 rounded-lg transition-all ${
+            menuOpen
+              ? "bg-[var(--color-brand-black)] text-white"
+              : "text-[var(--color-text-muted)] opacity-0 group-hover:opacity-100 hover:bg-[var(--color-brand-black)]/10 hover:text-[var(--color-brand-black)]"
+          } ${isActive ? "opacity-100" : ""}`}
+          aria-label="Deck options"
+        >
+          <IconDots className="w-3.5 h-3.5" />
+        </button>
+
+        {/* Dropdown */}
+        {menuOpen && (
+          <div className="absolute right-0 top-full mt-1 w-44 bg-white border-2 border-[var(--color-brand-black)] rounded-xl shadow-[4px_4px_0_0_#111] z-50 overflow-hidden animate-scale-in">
+            {!confirming ? (
+              <button
+                onClick={() => setConfirming(true)}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors"
+              >
+                <IconTrash className="w-3.5 h-3.5 shrink-0" />
+                Delete deck
+              </button>
+            ) : (
+              <div className="p-3 flex flex-col gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)]">Are you sure?</p>
+                <p className="text-xs text-[var(--color-text-primary)] leading-snug">
+                  This deletes the deck, all cards, and chat history permanently.
+                </p>
+                <div className="flex gap-2 mt-1">
+                  <button
+                    onClick={handleDelete}
+                    disabled={deleting}
+                    className="flex-1 bg-red-600 text-white text-xs font-bold py-1.5 rounded-lg border-2 border-red-700 shadow-[2px_2px_0_0_#991b1b] disabled:opacity-60 hover:bg-red-700 transition-colors"
+                  >
+                    {deleting ? "Deleting…" : "Delete"}
+                  </button>
+                  <button
+                    onClick={() => { setConfirming(false); setMenuOpen(false); }}
+                    className="flex-1 bg-white text-xs font-bold py-1.5 rounded-lg border-2 border-[var(--color-border-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-brand-black)] transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Sidebar ───────────────────────────────────────────────────────────────────
 
 export default function Sidebar({ onNewDeck, refreshKey = 0, onClose }: SidebarProps) {
   const pathname = usePathname();
@@ -81,6 +232,10 @@ export default function Sidebar({ onNewDeck, refreshKey = 0, onClose }: SidebarP
   function handleLogout() {
     logout();
     router.replace("/login");
+  }
+
+  function handleDeckDeleted(id: string) {
+    setDecks((prev) => prev.filter((d) => d.id !== id));
   }
 
   const filtered = query.trim()
@@ -169,33 +324,15 @@ export default function Sidebar({ onNewDeck, refreshKey = 0, onClose }: SidebarP
           <p className="text-xs text-[var(--color-text-subtle)] px-2 py-2">No decks match &quot;{query}&quot;</p>
         )}
 
-        {!loading && filtered.map((deck, index) => {
-          const isActive = pathname.startsWith(`/decks/${deck.id}`);
-          return (
-            <Link
-              key={deck.id}
-              href={`/decks/${deck.id}`}
-              onClick={onClose}
-              className={`flex items-center justify-between px-3 py-2.5 rounded-xl mb-1 group transition-all animate-fade-in ${
-                isActive
-                  ? "bg-[var(--color-brand-yellow)]/20 border-l-2 border-[var(--color-brand-yellow)] shadow-[2px_2px_0_0_rgba(212,160,23,0.3)]"
-                  : "hover:bg-[var(--color-brand-black)]/5 border-l-2 border-transparent"
-              }`}
-              style={{ animationDelay: `${index * 50}ms` }}
-            >
-              <span className={`text-sm font-medium truncate max-w-[148px] ${
-                isActive ? "text-[var(--color-brand-black)] font-semibold" : "text-[var(--color-text-primary)] group-hover:text-[var(--color-brand-black)]"
-              }`}>
-                {deck.title}
-              </span>
-              <span className={`text-[10px] font-mono px-2 py-0.5 rounded-lg shrink-0 ml-2 ${
-                isActive ? "bg-[var(--color-brand-yellow)] text-white" : "bg-[var(--color-brand-black)]/10 text-[var(--color-text-muted)]"
-              }`}>
-                {deck.card_count}
-              </span>
-            </Link>
-          );
-        })}
+        {!loading && filtered.map((deck) => (
+          <DeckRow
+            key={deck.id}
+            deck={deck}
+            isActive={pathname.startsWith(`/decks/${deck.id}`)}
+            onNavigate={() => onClose?.()}
+            onDeleted={handleDeckDeleted}
+          />
+        ))}
       </nav>
 
       {/* Bottom bar — Dashboard + Logout */}

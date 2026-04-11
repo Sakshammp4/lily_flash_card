@@ -35,6 +35,12 @@ interface DeckStats {
   retention_rate: number;
 }
 
+interface ActiveSession {
+  has_active: boolean;
+  session_id: string | null;
+  cards_done: number;
+}
+
 // ── Stat card ────────────────────────────────────────────────────────────────
 
 function StatCard({
@@ -162,6 +168,7 @@ export default function DeckPage() {
 
   const [deck, setDeck] = useState<DeckDetail | null>(null);
   const [stats, setStats] = useState<DeckStats | null>(null);
+  const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -173,16 +180,16 @@ export default function DeckPage() {
     Promise.allSettled([
       api.get<DeckDetail>(`/decks/${deck_id}`, { signal: controller.signal }),
       api.get<DeckStats>(`/decks/${deck_id}/stats`, { signal: controller.signal }),
-    ]).then(([deckResult, statsResult]) => {
+      api.get<ActiveSession>(`/sessions/active/${deck_id}`, { signal: controller.signal }),
+    ]).then(([deckResult, statsResult, activeResult]) => {
       if (controller.signal.aborted) return;
       if (deckResult.status === "rejected") {
         setError("Could not load deck. It may have been deleted.");
       } else {
         setDeck(deckResult.value.data);
       }
-      if (statsResult.status === "fulfilled") {
-        setStats(statsResult.value.data);
-      }
+      if (statsResult.status === "fulfilled") setStats(statsResult.value.data);
+      if (activeResult.status === "fulfilled") setActiveSession(activeResult.value.data);
       setLoading(false);
     });
 
@@ -231,12 +238,35 @@ export default function DeckPage() {
             {deck.title}
           </h1>
         </div>
-        <button
-          onClick={() => router.push(`/decks/${deck_id}/session`)}
-          className="btn-primary shrink-0 text-sm"
-        >
-          Start Session
-        </button>
+        {activeSession?.has_active ? (
+          <div className="flex flex-col items-end gap-2 shrink-0">
+            <button
+              onClick={() => router.push(`/decks/${deck_id}/session`)}
+              className="btn-primary text-sm flex items-center gap-2"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="5 3 19 12 5 21 5 3" />
+              </svg>
+              Resume Session
+            </button>
+            <button
+              onClick={async () => {
+                await api.post("/sessions/start", { deck_id, force_new: true });
+                router.push(`/decks/${deck_id}/session`);
+              }}
+              className="text-[10px] font-mono uppercase tracking-widest text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors"
+            >
+              Start Fresh instead
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => router.push(`/decks/${deck_id}/session`)}
+            className="btn-primary shrink-0 text-sm"
+          >
+            Start Session
+          </button>
+        )}
       </div>
 
       {/* Stats bar */}

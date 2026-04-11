@@ -18,20 +18,34 @@ _MIN_TAG_REVIEWS    = 3
 
 
 def get_deck_stats(client: Client, user_id: str, deck_id: str) -> dict:
-    # Total cards in this deck (count without loading all rows)
+    # Fetch card IDs for this deck — used both for the total count and
+    # to look up FSRS state (card_reviews has no deck_id column)
     cards_result = (
         client.table("cards")
-        .select("id", count="exact")
+        .select("id")
         .eq("deck_id", deck_id)
         .execute()
     )
-    total = cards_result.count or len(cards_result.data)
+    card_ids = [c["id"] for c in cards_result.data]
+    total = len(card_ids)
+
+    if not card_ids:
+        return {
+            "deck_id":        deck_id,
+            "total_cards":    0,
+            "new_cards":      0,
+            "mastered":       0,
+            "shaky":          0,
+            "due_today":      0,
+            "not_due":        0,
+            "retention_rate": 0.0,
+        }
 
     states = (
         client.table("card_reviews")
         .select("stability, lapses, reps, due_date")
         .eq("user_id", user_id)
-        .eq("deck_id", deck_id)
+        .in_("card_id", card_ids)
         .execute()
     ).data
 

@@ -36,6 +36,10 @@
   /* Fonts */
   --font-sans: "Inter", "Poppins", system-ui, sans-serif;
   --font-mono: ui-monospace, "Fira Code", monospace;
+
+  /* Shadows */
+  --shadow-card:         0 1px 3px rgba(0,0,0,0.08);
+  --shadow-card-flip:    0 8px 24px rgba(0,0,0,0.14);
 }
 
 :root {
@@ -49,7 +53,42 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Mathematical grid background — used as page texture */
+/* ── Typography system ────────────────────────────────────────────────────── */
+
+.heading-1 {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--color-text-primary);
+}
+.heading-2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+}
+.heading-3 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--color-text-primary);
+}
+.label {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+}
+.body-sm {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+/* ── Mathematical grid background ────────────────────────────────────────── */
+
 .grid-bg {
   background-image:
     linear-gradient(var(--color-grid) 1px, transparent 1px),
@@ -57,48 +96,129 @@ body {
   background-size: 32px 32px;
 }
 
-/* Card styles */
+/* ── Card styles ──────────────────────────────────────────────────────────── */
+
 .card {
   background: var(--color-brand-white);
   border: 1px solid var(--color-border-dark);
   border-radius: 8px;
+  box-shadow: var(--shadow-card);
 }
 
 .card-hover {
-  transition: border-color 150ms ease, transform 150ms ease;
+  transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
 .card-hover:hover {
   border-left: 3px solid var(--color-brand-yellow);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-flip);
 }
 
-/* CTA button */
+/* ── Buttons ──────────────────────────────────────────────────────────────── */
+
 .btn-primary {
   background: var(--color-brand-yellow);
   color: var(--color-brand-black);
   font-weight: 700;
   border-radius: 50px;
   padding: 0.625rem 1.5rem;
-  transition: opacity 150ms ease;
+  transition: opacity 150ms ease, transform 100ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
-.btn-primary:hover {
-  opacity: 0.88;
-}
+.btn-primary:hover  { opacity: 0.88; }
+.btn-primary:active { transform: scale(0.97); }
 
-/* Pill button secondary */
 .btn-secondary {
   background: var(--color-brand-black);
   color: var(--color-brand-white);
   font-weight: 700;
   border-radius: 50px;
   padding: 0.625rem 1.5rem;
+  transition: opacity 150ms ease, transform 100ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-secondary:hover  { opacity: 0.82; }
+.btn-secondary:active { transform: scale(0.97); }
+
+/* ── 3D Card flip ─────────────────────────────────────────────────────────── */
+
+.flip-perspective {
+  perspective: 1000px;
 }
 
-/* Floating points animation */
+.flip-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 250ms ease-in-out, box-shadow 250ms ease-in-out;
+}
+
+/* Mid-flip: card faces away — swap content at this point */
+.flip-inner.flip-out {
+  transform: rotateY(-90deg) scale(0.96);
+  box-shadow: var(--shadow-card-flip);
+}
+
+/* Flipping back in from -90 to 0 */
+.flip-inner.flip-in {
+  transform: rotateY(0deg) scale(1);
+  box-shadow: var(--shadow-card);
+  transition: transform 250ms ease-out, box-shadow 250ms ease-out;
+}
+
+/* ── Floating points animation ────────────────────────────────────────────── */
+
 @keyframes float-up {
-  0%   { opacity: 1; transform: translateY(0) scale(1); }
-  100% { opacity: 0; transform: translateY(-60px) scale(1.3); }
+  0%   { opacity: 1;   transform: translateY(0)    scale(1);   }
+  20%  { opacity: 1;   transform: translateY(-8px) scale(1.2); }
+  100% { opacity: 0;   transform: translateY(-64px) scale(1);  }
 }
 .points-float {
-  animation: float-up 900ms ease-out forwards;
+  animation: float-up 1000ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+  user-select: none;
 }
+
+/* ── Feedback message animation ───────────────────────────────────────────── */
+
+@keyframes feedback-in {
+  0%   { opacity: 0; transform: translateY(6px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0)   scale(1);    }
+}
+.feedback-msg {
+  animation: feedback-in 180ms ease-out forwards;
+}
+
+/* ── Mobile sidebar slide-in ──────────────────────────────────────────────── */
+
+.sidebar-slide {
+  transition: transform 250ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.sidebar-slide.open  { transform: translateX(0); }
+.sidebar-slide.closed { transform: translateX(-100%); }
+
+/* ── Tooltip ──────────────────────────────────────────────────────────────── */
+
+.tooltip-wrapper { position: relative; display: inline-flex; }
+.tooltip-box {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--color-brand-black);
+  color: var(--color-brand-white);
+  font-size: 0.65rem;
+  line-height: 1.4;
+  padding: 6px 10px;
+  border-radius: 6px;
+  width: 200px;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+  z-index: 10;
+}
+.tooltip-wrapper:hover .tooltip-box { opacity: 1; }

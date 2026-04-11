@@ -42,6 +42,7 @@ interface EndResponse {
 type Phase =
   | "starting"
   | "question"
+  | "flipping"   // mid-flip animation: rotateY(-90deg)
   | "answer"
   | "reviewing"
   | "ending"
@@ -56,7 +57,14 @@ const GRADES = [
   { grade: 4, label: "Easy",  color: "bg-blue-100 text-blue-700 border border-blue-200 hover:bg-blue-200" },
 ];
 
-// ── Points float — key prop remounts this to restart the animation ────────────
+const FEEDBACK: Record<number, string> = {
+  1: "Keep at it! 💪",
+  2: "Getting there! 📈",
+  3: "Nice work! ✅",
+  4: "Perfect! ⭐",
+};
+
+// ── Points float ──────────────────────────────────────────────────────────────
 
 function PointsFloat({ amount }: { amount: number }) {
   return (
@@ -66,7 +74,7 @@ function PointsFloat({ amount }: { amount: number }) {
   );
 }
 
-// ── Stat card (reused in summary) ─────────────────────────────────────────────
+// ── Stat card (summary screen) ────────────────────────────────────────────────
 
 function StatCard({ label, value, bg }: { label: string; value: number | string; bg: string }) {
   return (
@@ -77,13 +85,34 @@ function StatCard({ label, value, bg }: { label: string; value: number | string;
   );
 }
 
+// ── Historical card tooltip ───────────────────────────────────────────────────
+
+function HistoricalBadge() {
+  return (
+    <div className="tooltip-wrapper mb-4">
+      <div className="flex items-center gap-2 bg-[var(--color-pastel-peach)] border border-orange-200 rounded-full px-4 py-1.5 cursor-default">
+        <span className="text-xs font-bold text-orange-700 uppercase tracking-widest">
+          Bonus Card!
+        </span>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="text-orange-500">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      </div>
+      <div className="tooltip-box">
+        This card was difficult in a previous session — it&apos;s back for extra practice!
+      </div>
+    </div>
+  );
+}
+
 // ── Session page ─────────────────────────────────────────────────────────────
 
 export default function SessionPage() {
   const { deck_id } = useParams<{ deck_id: string }>();
   const router = useRouter();
 
-  // sessionKey increments on "Study Again" to re-trigger the start useEffect
   const [sessionKey, setSessionKey] = useState(0);
 
   const [phase, setPhase] = useState<Phase>("starting");
@@ -96,12 +125,18 @@ export default function SessionPage() {
   const [streak, setStreak] = useState(0);
   const [summary, setSummary] = useState<EndResponse | null>(null);
 
+  // Card content shown during flip — swapped at mid-flip so the transition hides the swap
+  const [showAnswer, setShowAnswer] = useState(false);
+
+  // Feedback message after grading
+  const [feedback, setFeedback] = useState<string | null>(null);
+
   // Points animation
   const [floatKey, setFloatKey] = useState(0);
   const [floatAmount, setFloatAmount] = useState(0);
   const [showFloat, setShowFloat] = useState(false);
 
-  // ── Start session — re-runs when sessionKey changes (Study Again) ──
+  // ── Start session ──
   useEffect(() => {
     setPhase("starting");
     setQueue([]);
@@ -109,6 +144,8 @@ export default function SessionPage() {
     setSessionPoints(0);
     setSummary(null);
     setError("");
+    setShowAnswer(false);
+    setFeedback(null);
 
     api
       .post<StartResponse>("/sessions/start", { deck_id })
@@ -128,14 +165,27 @@ export default function SessionPage() {
       });
   }, [deck_id, sessionKey]);
 
-  // ── Flip card ──
-  const handleFlip = useCallback(() => setPhase("answer"), []);
+  // ── Flip card: 3D rotation ──
+  const handleFlip = useCallback(() => {
+    if (phase !== "question") return;
+
+    // Phase 1: rotate to -90deg (face away)
+    setPhase("flipping");
+
+    setTimeout(() => {
+      // Mid-flip: swap content while card faces away
+      setShowAnswer(true);
+      // Phase 2: rotate back to 0deg (face toward user, showing answer)
+      setPhase("answer");
+    }, 250);
+  }, [phase]);
 
   // ── Submit grade ──
   const handleGrade = useCallback(
     async (grade: number) => {
       const card = queue[currentIndex];
       setPhase("reviewing");
+      setFeedback(FEEDBACK[grade] ?? null);
 
       try {
         const { data } = await api.post<ReviewResponse>(
@@ -153,6 +203,10 @@ export default function SessionPage() {
 
         const nextIndex = currentIndex + 1;
 
+        // Brief pause so user sees the feedback message before advancing
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        setFeedback(null);
+
         if (nextIndex >= queue.length) {
           setPhase("ending");
           const { data: endData } = await api.post<EndResponse>(
@@ -164,6 +218,7 @@ export default function SessionPage() {
           setPhase("summary");
         } else {
           setCurrentIndex(nextIndex);
+          setShowAnswer(false);
           setPhase("question");
         }
       } catch {
@@ -234,19 +289,16 @@ export default function SessionPage() {
           <h2 className="text-3xl font-bold text-[var(--color-text-primary)] mb-6">Great work!</h2>
 
           <div className="grid grid-cols-3 gap-3 mb-6">
-            <StatCard label="Cards"  value={summary.cards_reviewed}  bg="bg-[var(--color-pastel-blue)]" />
+            <StatCard label="Cards"  value={summary.cards_reviewed}      bg="bg-[var(--color-pastel-blue)]" />
             <StatCard label="Points" value={`+${summary.points_earned}`} bg="bg-[var(--color-pastel-peach)]" />
-            <StatCard label="Streak" value={summary.streak}           bg="bg-[var(--color-pastel-pink)]" />
+            <StatCard label="Streak" value={summary.streak}              bg="bg-[var(--color-pastel-pink)]" />
           </div>
 
           <div className="flex flex-col gap-3">
             <button onClick={() => router.push(`/decks/${deck_id}`)} className="btn-primary w-full">
               View Deck Stats
             </button>
-            <button
-              onClick={() => setSessionKey((k) => k + 1)}
-              className="btn-secondary w-full"
-            >
+            <button onClick={() => setSessionKey((k) => k + 1)} className="btn-secondary w-full">
               Study Again
             </button>
           </div>
@@ -259,7 +311,11 @@ export default function SessionPage() {
 
   if (!card) return null;
 
-  const isAnswerPhase = phase === "answer" || phase === "reviewing";
+  // flip-out: rotating away; flip-in (answer phase): rotating back to face user
+  const flipClass =
+    phase === "flipping" ? "flip-out"
+    : phase === "answer" || phase === "reviewing" ? "flip-in"
+    : "";
 
   return (
     <div className="min-h-screen grid-bg flex flex-col">
@@ -301,61 +357,68 @@ export default function SessionPage() {
       {/* Card area */}
       <div className="flex-1 flex flex-col items-center justify-center px-4 py-8">
 
-        {card.is_historical && (
-          <div className="mb-4 flex items-center gap-2 bg-[var(--color-pastel-peach)] border border-orange-200 rounded-full px-4 py-1.5">
-            <span className="text-xs font-bold text-orange-700 uppercase tracking-widest">
-              Bonus Card!
-            </span>
-          </div>
-        )}
+        {card.is_historical && <HistoricalBadge />}
 
-        <div className={`card w-full max-w-xl p-8 ${card.is_historical ? "border-[var(--color-accent-orange)] border-2" : ""}`}>
-          <div className="flex flex-wrap items-center gap-2 mb-6">
-            {card.tags?.map((tag) => (
-              <span
-                key={tag}
-                className="text-[10px] font-mono uppercase tracking-widest bg-[var(--color-canvas)] border border-[var(--color-border-subtle)] px-2 py-0.5 rounded-full text-[var(--color-text-muted)]"
-              >
-                {tag}
-              </span>
-            ))}
-            {card.difficulty && (
-              <span className="ml-auto text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)]">
-                {card.difficulty}
-              </span>
-            )}
-          </div>
+        {/* 3D flip wrapper */}
+        <div className="flip-perspective w-full max-w-xl">
+          <div className={`flip-inner ${flipClass} ${card.is_historical ? "border-[var(--color-accent-orange)] border-2 rounded-lg" : ""}`}>
+            <div className={`card p-8`}>
+              <div className="flex flex-wrap items-center gap-2 mb-6">
+                {card.tags?.map((tag) => (
+                  <span
+                    key={tag}
+                    className="text-[10px] font-mono uppercase tracking-widest bg-[var(--color-canvas)] border border-[var(--color-border-subtle)] px-2 py-0.5 rounded-full text-[var(--color-text-muted)]"
+                  >
+                    {tag}
+                  </span>
+                ))}
+                {card.difficulty && (
+                  <span className="ml-auto text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)]">
+                    {card.difficulty}
+                  </span>
+                )}
+              </div>
 
-          <p className="text-lg font-semibold text-[var(--color-text-primary)] leading-relaxed mb-6">
-            {card.question}
-          </p>
-
-          {isAnswerPhase && (
-            <div className="border-t border-[var(--color-border-subtle)] pt-6">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-2">
-                Answer
-              </p>
-              <p className="text-base text-[var(--color-text-primary)] leading-relaxed mb-4">
-                {card.answer}
+              <p className="text-lg font-semibold text-[var(--color-text-primary)] leading-relaxed mb-6">
+                {card.question}
               </p>
 
-              {card.hint && (
-                <div className="bg-[var(--color-canvas)] rounded-lg px-4 py-3 mb-2">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-0.5">Hint</p>
-                  <p className="text-xs text-[var(--color-text-primary)]">{card.hint}</p>
-                </div>
-              )}
+              {showAnswer && (
+                <div className="border-t border-[var(--color-border-subtle)] pt-6">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-2">
+                    Answer
+                  </p>
+                  <p className="text-base text-[var(--color-text-primary)] leading-relaxed mb-4">
+                    {card.answer}
+                  </p>
 
-              {card.example && (
-                <div className="bg-[var(--color-canvas)] rounded-lg px-4 py-3">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-0.5">Example</p>
-                  <p className="text-xs text-[var(--color-text-primary)]">{card.example}</p>
+                  {card.hint && (
+                    <div className="bg-[var(--color-canvas)] rounded-lg px-4 py-3 mb-2">
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-0.5">Hint</p>
+                      <p className="text-xs text-[var(--color-text-primary)]">{card.hint}</p>
+                    </div>
+                  )}
+
+                  {card.example && (
+                    <div className="bg-[var(--color-canvas)] rounded-lg px-4 py-3">
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-0.5">Example</p>
+                      <p className="text-xs text-[var(--color-text-primary)]">{card.example}</p>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          )}
+          </div>
         </div>
 
+        {/* Feedback message */}
+        {feedback && (
+          <p className="feedback-msg mt-4 text-sm font-bold text-[var(--color-text-primary)]">
+            {feedback}
+          </p>
+        )}
+
+        {/* Action buttons */}
         <div className="mt-6 w-full max-w-xl">
           {phase === "question" && (
             <button onClick={handleFlip} className="btn-primary w-full text-base">

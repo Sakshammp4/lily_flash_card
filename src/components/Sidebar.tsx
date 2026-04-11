@@ -17,9 +17,10 @@ interface Deck {
 interface SidebarProps {
   onNewDeck: () => void;
   refreshKey?: number;
+  onClose?: () => void;
 }
 
-export default function Sidebar({ onNewDeck, refreshKey = 0 }: SidebarProps) {
+export default function Sidebar({ onNewDeck, refreshKey = 0, onClose }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { logout } = useAuth();
@@ -45,18 +46,32 @@ export default function Sidebar({ onNewDeck, refreshKey = 0 }: SidebarProps) {
     <aside className="w-64 shrink-0 h-screen flex flex-col bg-[var(--color-brand-navy)] border-r border-[var(--color-brand-navy)]">
 
       {/* Logo */}
-      <div className="px-5 py-5 border-b border-white/10">
-        <Link href="/dashboard" className="flex items-baseline gap-1">
-          <span className="text-lg font-black tracking-widest text-white uppercase">
-            Lily
-          </span>
-          <span className="text-lg font-black tracking-widest text-[var(--color-brand-yellow)] uppercase">
-            Flash
-          </span>
-        </Link>
-        <p className="text-[10px] font-mono text-white/40 uppercase tracking-widest mt-0.5">
-          Math · Spaced Repetition
-        </p>
+      <div className="px-5 py-5 border-b border-white/10 flex items-start justify-between">
+        <div>
+          <Link href="/dashboard" className="flex items-baseline gap-1" onClick={onClose}>
+            <span className="text-lg font-black tracking-widest text-white uppercase">
+              Lily
+            </span>
+            <span className="text-lg font-black tracking-widest text-[var(--color-brand-yellow)] uppercase">
+              Flash
+            </span>
+          </Link>
+          <p className="text-[10px] font-mono text-white/40 uppercase tracking-widest mt-0.5">
+            Math · Spaced Repetition
+          </p>
+        </div>
+        {onClose && (
+          <button
+            onClick={onClose}
+            className="text-white/40 hover:text-white transition-colors mt-1 md:hidden"
+            aria-label="Close sidebar"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {/* New Deck CTA */}
@@ -99,6 +114,7 @@ export default function Sidebar({ onNewDeck, refreshKey = 0 }: SidebarProps) {
             <Link
               key={deck.id}
               href={`/decks/${deck.id}`}
+              onClick={onClose}
               className={`flex items-center justify-between px-3 py-2.5 rounded-lg mb-1 group transition-all ${
                 isActive
                   ? "bg-white/10 border-l-2 border-[var(--color-brand-yellow)]"

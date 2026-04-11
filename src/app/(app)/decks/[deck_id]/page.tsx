@@ -199,6 +199,93 @@ function IconSend({ className }: { className?: string }) {
   );
 }
 
+// ── Markdown renderer (no extra library) ─────────────────────────────────────
+// Handles: **bold**, *italic*, `code`, - lists, numbered lists, blank lines
+
+function renderMarkdown(text: string): React.ReactNode[] {
+  const lines = text.split("\n");
+  const nodes: React.ReactNode[] = [];
+  let i = 0;
+
+  function inlineFormat(raw: string, key: string): React.ReactNode {
+    const parts: React.ReactNode[] = [];
+    let remaining = raw;
+    let partIdx = 0;
+
+    while (remaining.length > 0) {
+      // **bold**
+      const boldMatch = remaining.match(/^([\s\S]*?)\*\*([\s\S]+?)\*\*/);
+      // *italic*
+      const italicMatch = remaining.match(/^([\s\S]*?)\*([\s\S]+?)\*/);
+      // `code`
+      const codeMatch = remaining.match(/^([\s\S]*?)`([\s\S]+?)`/);
+
+      const candidates = [
+        boldMatch   ? { match: boldMatch,   type: "bold",   start: boldMatch[1].length }   : null,
+        italicMatch ? { match: italicMatch, type: "italic", start: italicMatch[1].length } : null,
+        codeMatch   ? { match: codeMatch,   type: "code",   start: codeMatch[1].length }   : null,
+      ].filter(Boolean) as { match: RegExpMatchArray; type: string; start: number }[];
+
+      if (candidates.length === 0) {
+        parts.push(remaining);
+        break;
+      }
+
+      const earliest = candidates.reduce((a, b) => a.start <= b.start ? a : b);
+      const { match, type } = earliest;
+
+      if (match[1]) parts.push(match[1]);
+
+      if (type === "bold") {
+        parts.push(<strong key={`${key}-b${partIdx++}`} className="font-bold text-[var(--color-text-primary)]">{match[2]}</strong>);
+        remaining = remaining.slice(match[1].length + match[2].length + 4);
+      } else if (type === "italic") {
+        parts.push(<em key={`${key}-i${partIdx++}`} className="italic">{match[2]}</em>);
+        remaining = remaining.slice(match[1].length + match[2].length + 2);
+      } else {
+        parts.push(<code key={`${key}-c${partIdx++}`} className="bg-[var(--color-canvas)] text-[var(--color-brand-black)] font-mono text-[11px] px-1.5 py-0.5 rounded border border-[var(--color-border-subtle)]">{match[2]}</code>);
+        remaining = remaining.slice(match[1].length + match[2].length + 2);
+      }
+    }
+    return parts.length === 1 && typeof parts[0] === "string" ? parts[0] : <>{parts}</>;
+  }
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // Blank line → spacer
+    if (line.trim() === "") { nodes.push(<div key={`sp-${i}`} className="h-2" />); i++; continue; }
+
+    // Bullet list block
+    if (/^[-*•]\s/.test(line.trim())) {
+      const items: React.ReactNode[] = [];
+      while (i < lines.length && /^[-*•]\s/.test(lines[i].trim())) {
+        items.push(<li key={i} className="ml-4 list-disc text-[var(--color-text-primary)]">{inlineFormat(lines[i].trim().slice(2), `li-${i}`)}</li>);
+        i++;
+      }
+      nodes.push(<ul key={`ul-${i}`} className="flex flex-col gap-0.5 my-1">{items}</ul>);
+      continue;
+    }
+
+    // Numbered list block
+    if (/^\d+\.\s/.test(line.trim())) {
+      const items: React.ReactNode[] = [];
+      while (i < lines.length && /^\d+\.\s/.test(lines[i].trim())) {
+        items.push(<li key={i} className="ml-4 list-decimal text-[var(--color-text-primary)]">{inlineFormat(lines[i].trim().replace(/^\d+\.\s/, ""), `oli-${i}`)}</li>);
+        i++;
+      }
+      nodes.push(<ol key={`ol-${i}`} className="flex flex-col gap-0.5 my-1">{items}</ol>);
+      continue;
+    }
+
+    // Regular paragraph
+    nodes.push(<p key={`p-${i}`} className="leading-relaxed">{inlineFormat(line, `p-${i}`)}</p>);
+    i++;
+  }
+
+  return nodes;
+}
+
 // ── Chat types ────────────────────────────────────────────────────────────────
 
 interface ChatMessage {
@@ -288,9 +375,9 @@ function ChatPanel({ deckId }: { deckId: string }) {
   }
 
   return (
-    <div className="mt-10 animate-fade-in-up" style={{ animationDelay: "200ms" }}>
+    <div className="mb-6 animate-fade-in-up" style={{ animationDelay: "100ms" }}>
       {/* Header */}
-      <div className="flex items-center gap-2 mb-4">
+      <div className="flex items-center gap-2 mb-3">
         <IconChat className="w-4 h-4 text-[var(--color-brand-yellow)]" />
         <p className="section-label mb-0">Chat with your notes</p>
       </div>
@@ -318,13 +405,17 @@ function ChatPanel({ deckId }: { deckId: string }) {
                       : "bg-white text-[var(--color-text-primary)] border-[var(--color-brand-black)] shadow-[3px_3px_0_0_#111]"
                   }`}
                 >
-                  {msg.content || (msg.streaming ? (
+                  {msg.streaming && !msg.content ? (
                     <span className="flex gap-1 items-center py-1">
                       <span className="w-1.5 h-1.5 bg-[var(--color-brand-yellow)] rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
                       <span className="w-1.5 h-1.5 bg-[var(--color-brand-yellow)] rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
                       <span className="w-1.5 h-1.5 bg-[var(--color-brand-yellow)] rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
                     </span>
-                  ) : "")}
+                  ) : msg.role === "assistant" ? (
+                    <div className="flex flex-col gap-1 text-sm">{renderMarkdown(msg.content)}</div>
+                  ) : (
+                    <span className="text-sm">{msg.content}</span>
+                  )}
                 </div>
               </div>
             ))
@@ -368,7 +459,6 @@ export default function DeckPage() {
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -474,9 +564,12 @@ export default function DeckPage() {
         )}
       </div>
 
+      {/* Chat with notes — top, always visible for saved decks */}
+      {deck.id && <ChatPanel deckId={deck.id} />}
+
       {/* Stats bar */}
       {stats && (
-        <div className="stats-grid mb-8">
+        <div className="stats-grid mb-8 mt-8">
           <StatCard label="Mastered" value={stats.mastered} bg="stat-blue" delay={100} />
           <StatCard label="Shaky" value={stats.shaky} bg="stat-peach" delay={200} />
           <StatCard label="Due Today" value={stats.due_today} bg="stat-pink" delay={300} />
@@ -519,26 +612,6 @@ export default function DeckPage() {
           deck.cards.map((card, index) => <CardItem key={card.id} card={card} index={index} />)
         )}
       </div>
-
-      {/* Chat with notes — only for saved decks */}
-      {deck.id && (
-        <div className="mt-10 mb-4">
-          <button
-            onClick={() => setChatOpen((v) => !v)}
-            className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors group"
-          >
-            <span className={`w-5 h-5 rounded-md border-2 border-current flex items-center justify-center transition-colors ${chatOpen ? "bg-[var(--color-brand-yellow)] border-[var(--color-brand-black)] text-[var(--color-brand-black)]" : ""}`}>
-              <IconChat className="w-3 h-3" />
-            </span>
-            Chat with your notes
-            <svg viewBox="0 0 24 24" fill="none" className={`w-3 h-3 transition-transform ${chatOpen ? "rotate-180" : ""}`} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-          </button>
-
-          {chatOpen && <ChatPanel deckId={deck.id} />}
-        </div>
-      )}
 
     </div>
   );

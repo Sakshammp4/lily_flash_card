@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from api.logger import setup_logging
 from api.models import HealthOut
 from api.routes.auth import router as auth_router
+from api.routes.chat import router as chat_router
 from api.routes.decks import router as decks_router
 from api.routes.sessions import router as sessions_router
 from api.routes.stats import router as stats_router
@@ -109,6 +110,7 @@ app.include_router(auth_router)
 app.include_router(decks_router)
 app.include_router(sessions_router)
 app.include_router(stats_router)
+app.include_router(chat_router, tags=["Chat"])
 
 
 # ── Global unhandled-exception handler ────────────────────────────────────

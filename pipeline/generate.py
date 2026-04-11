@@ -162,18 +162,47 @@ Fill example, analogy, hint, and common_mistake wherever they genuinely add valu
 Ensure the cards feel like they were written by an expert teacher, not a generic AI.
 """
 
-_HUMAN_PROMPT = """\
+_HUMAN_PROMPT_BASE = """\
 Study material:
 \"\"\"
 {chunk}
 \"\"\"
-
+{user_context_block}
 Generate flashcards now.
 """
 
 _PROMPT = ChatPromptTemplate.from_messages(
-    [("system", _SYSTEM_PROMPT), ("human", _HUMAN_PROMPT)]
+    [("system", _SYSTEM_PROMPT), ("human", _HUMAN_PROMPT_BASE)]
 )
+
+
+def _build_user_context_block(user_context: dict | None) -> str:
+    """Format user profile data into a prompt block, or return empty string."""
+    if not user_context:
+        return ""
+    lines = ["User context:"]
+    if user_context.get("class"):
+        lines.append(f"  Grade/Class: {user_context['class']}")
+    if user_context.get("stream"):
+        lines.append(f"  Stream: {user_context['stream']}")
+    if user_context.get("subjects"):
+        subjects = ", ".join(user_context["subjects"])
+        lines.append(f"  Subjects: {subjects}")
+    if user_context.get("weak_areas"):
+        weak = ", ".join(user_context["weak_areas"])
+        lines.append(f"  Weak areas (prioritize these): {weak}")
+    return "\n".join(lines) + "\n\n" if len(lines) > 1 else ""
+
+
+_TITLE_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", (
+        "You are a concise academic title writer. "
+        "Given the opening text of a study document, return ONLY a short, specific deck title "
+        "(3–7 words, title case, no punctuation at the end, no quotes). "
+        "Focus on the subject and topic, not generic phrases like 'Study Notes'."
+    )),
+    ("human", "Document text (first 800 characters):\n\"\"\"\n{text}\n\"\"\"\n\nDeck title:"),
+])
 
 
 _llm: ChatGroq | None = None
@@ -198,6 +227,22 @@ def _get_llm() -> ChatGroq:
     return _llm
 
 
+def generate_deck_title(text: str) -> str | None:
+    """
+    Ask the LLM to produce a short, specific deck title from the document's opening text.
+    Returns None on any failure so the caller can fall back to the filename.
+    """
+    try:
+        llm = _get_llm()
+        chain = _TITLE_PROMPT | llm
+        response = chain.invoke({"text": text[:800]})
+        title = response.content.strip().strip('"').strip("'")
+        return title if title else None
+    except Exception as e:
+        logger.warning(f"Title generation failed, falling back to filename: {e}")
+        return None
+
+
 @retry(
     retry=retry_if_exception_type(RuntimeError),
     stop=stop_after_attempt(3),
@@ -205,7 +250,7 @@ def _get_llm() -> ChatGroq:
     before_sleep=before_sleep_log(logger, logging.WARNING),
     reraise=True,
 )
-def generate_cards_for_chunk(chunk: str) -> list[Flashcard]:
+def generate_cards_for_chunk(chunk: str, user_context: dict | None = None) -> list[Flashcard]:
     """
     Call the LLM for a single text chunk and return parsed Flashcard objects.
 
@@ -213,6 +258,11 @@ def generate_cards_for_chunk(chunk: str) -> list[Flashcard]:
     retried up to 3 times with exponential backoff (2 s → 4 s → 10 s max).
     After 3 failures the exception is re-raised so generate_deck can log a
     warning and skip this chunk rather than crashing the whole pipeline.
+
+    Args:
+        chunk: A single text chunk from the PDF.
+        user_context: Optional dict with keys class, stream, subjects, weak_areas.
+                      When provided, the prompt is personalized for the student.
 
     Raises:
         EnvironmentError: if GROQ_API_KEY is missing (not retried — config error).
@@ -223,7 +273,10 @@ def generate_cards_for_chunk(chunk: str) -> list[Flashcard]:
     chain = _PROMPT | llm
 
     try:
-        response = chain.invoke({"chunk": chunk})
+        response = chain.invoke({
+            "chunk": chunk,
+            "user_context_block": _build_user_context_block(user_context),
+        })
     except Exception as e:
         raise RuntimeError(f"LLM API call failed: {e}") from e
 
@@ -245,16 +298,20 @@ def generate_cards_for_chunk(chunk: str) -> list[Flashcard]:
         raise ValueError(f"Card schema validation failed: {e}") from e
 
 
-def generate_deck(chunks: list[str]) -> list[Flashcard]:
+def generate_deck(chunks: list[str], user_context: dict | None = None) -> list[Flashcard]:
     """
     Generate flashcards for all chunks and return the combined deck.
     Logs a warning for chunks that fail but continues processing the rest.
+
+    Args:
+        chunks: List of text chunks from the PDF.
+        user_context: Optional student profile dict. Passed to every chunk call.
     """
     deck: list[Flashcard] = []
     failed = 0
     for i, chunk in enumerate(chunks, 1):
         try:
-            cards = generate_cards_for_chunk(chunk)
+            cards = generate_cards_for_chunk(chunk, user_context=user_context)
             deck.extend(cards)
         except (RuntimeError, ValueError) as e:
             failed += 1

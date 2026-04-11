@@ -1,6 +1,7 @@
 """POST /upload — accepts a PDF file and returns a generated flashcard deck."""
 
 import asyncio
+import functools
 import logging
 import time
 import uuid
@@ -15,7 +16,7 @@ from db import decks as deck_db
 from db.client import get_service_client
 from pipeline.chunk import chunk_text
 from pipeline.dedupe import deduplicate
-from pipeline.generate import generate_deck
+from pipeline.generate import generate_deck, generate_deck_title
 from pipeline.ingest import extract_text
 from pipeline.output import build_deck_json
 
@@ -138,8 +139,40 @@ async def upload_pdf(
             logger.warning(f"[{req_id}] 400 Bad PDF — {e}")
             raise HTTPException(status_code=400, detail=str(e))
 
+        # Auto-generate a smart title from PDF content if the user didn't provide one
+        if not title:
+            title = generate_deck_title(text)
+            if title:
+                logger.info(f"[{req_id}] LLM-generated title: {title!r}")
+
         chunks = chunk_text(text)
         logger.info(f"[{req_id}] Chunked into {len(chunks)} chunks")
+
+        # ── 3b. Build user context from profile (if authenticated) ─────────
+        user_context: dict | None = None
+        if user_id:
+            try:
+                profile_result = (
+                    get_service_client()
+                    .table("profiles")
+                    .select("class, stream, subjects, weak_areas")
+                    .eq("id", user_id)
+                    .maybe_single()
+                    .execute()
+                )
+                if profile_result and profile_result.data:
+                    p = profile_result.data
+                    # Only pass context if at least one field is populated
+                    if any([p.get("class"), p.get("stream"), p.get("subjects"), p.get("weak_areas")]):
+                        user_context = {
+                            "class": p.get("class"),
+                            "stream": p.get("stream"),
+                            "subjects": p.get("subjects") or [],
+                            "weak_areas": p.get("weak_areas") or [],
+                        }
+                        logger.info(f"[{req_id}] User context loaded for personalized generation")
+            except Exception as e:
+                logger.warning(f"[{req_id}] Could not fetch profile for personalization: {e}")
 
         # ── 4. Blocking pipeline (LLM calls) ──────────────────────────────
         # Runs in a thread pool so the event loop stays free for other requests.
@@ -164,7 +197,8 @@ async def upload_pdf(
 
                     loop = asyncio.get_event_loop()
                     try:
-                        cards = await loop.run_in_executor(executor, generate_deck, chunks)
+                        _generate = functools.partial(generate_deck, chunks, user_context=user_context)
+                        cards = await loop.run_in_executor(executor, _generate)
                     except EnvironmentError as e:
                         logger.error(f"[{req_id}] 500 Server misconfiguration — {e}")
                         raise HTTPException(status_code=500, detail=str(e))

@@ -94,8 +94,18 @@ def test_upload_with_custom_title(mock_extract, mock_generate, client):
 
 
 @patch("api.routes.upload.generate_deck", return_value=[_SAMPLE_CARD])
+@patch("api.routes.upload.generate_deck_title", return_value="Algebra Quadratic Equations")
 @patch("api.routes.upload.extract_text", return_value="Study content.")
-def test_upload_without_title_uses_filename(mock_extract, mock_generate, client):
+def test_upload_without_title_uses_llm_title(mock_extract, mock_title, mock_generate, client):
+    response = _post_pdf(client, filename="algebra_notes.pdf")
+    assert response.status_code == 200
+    assert response.json()["deck_title"] == "Algebra Quadratic Equations"
+
+
+@patch("api.routes.upload.generate_deck", return_value=[_SAMPLE_CARD])
+@patch("api.routes.upload.generate_deck_title", return_value=None)
+@patch("api.routes.upload.extract_text", return_value="Study content.")
+def test_upload_without_title_falls_back_to_filename(mock_extract, mock_title, mock_generate, client):
     response = _post_pdf(client, filename="algebra_notes.pdf")
     assert response.status_code == 200
     assert response.json()["deck_title"] == "algebra_notes"

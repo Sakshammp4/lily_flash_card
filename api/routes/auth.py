@@ -27,6 +27,8 @@ class ProfileUpdateRequest(BaseModel):
     class_: str | None = None
     stream: str | None = None
     weak_areas: list[str] | None = None
+    subjects: list[str] | None = None
+    onboarding_complete: bool | None = None
 
 
 @router.post(
@@ -112,6 +114,10 @@ async def update_profile(
         updates["stream"] = body.stream
     if body.weak_areas is not None:
         updates["weak_areas"] = body.weak_areas
+    if body.subjects is not None:
+        updates["subjects"] = body.subjects
+    if body.onboarding_complete is not None:
+        updates["onboarding_complete"] = body.onboarding_complete
 
     if not updates:
         raise HTTPException(status_code=400, detail="No fields provided to update.")

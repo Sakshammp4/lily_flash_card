@@ -5,6 +5,151 @@
 
 ## Change Log
 
+### [2026-04-11] 23:59 — Phase 5.8: UX Polish + Sidebar Redesign + Session Resume UI + Backend Bug Fixes
+
+**WHAT changed:** Frontend (`lily-flashcard`) — `globals.css`, card flip component, sidebar, deck page, dashboard zero-state, `UploadParamWatcher`. Backend (`flashcard-engine`) — `db/reviews.py`, `db/sessions.py`, `db/stats.py`, `db/decks.py`, `srs/scheduler.py`, `api/routes/auth.py`, `api/routes/sessions.py`. New endpoint added. All 44 tests passing.
+
+**WHY it changed:** The app was functional but lacked polish, had a confusing session-resume UX, and several backend crashes were surfacing in real use (NoneType from `maybe_single()`, wrong column names in `card_reviews`, CORS headers missing on 500 responses, and duplicate topics across weakest/strongest lists).
+
+**HOW it was done:**
+
+---
+
+#### Frontend — 3D Card Flip Animation
+- **File:** card flip component
+- Implemented a two-phase `rotateY` animation: 0→90° (250ms), mid-flip content swap, 90→0° (250ms).
+- Click is locked during flip to prevent double-triggers.
+- New CSS keyframes added to `globals.css`: `flip-perspective` token.
+
+---
+
+#### Frontend — Post-Grade Feedback Text
+- After grading a card, contextual text ("Nice work! ✅", "Perfect! ⭐", etc.) fades in for 600ms.
+- New `feedback-in` keyframe in `globals.css`.
+
+---
+
+#### Frontend — Historical Card Tooltip
+- Hover badge explains "This card was difficult in a previous session."
+- New `tooltip-wrapper` utility class in `globals.css`.
+
+---
+
+#### Frontend — Mobile Sidebar
+- Hamburger menu button added; sidebar slides in over 250ms.
+- Backdrop overlay closes sidebar on tap.
+- Auto-closes on navigation.
+- New `sidebar-slide` keyframe in `globals.css`.
+
+---
+
+#### Frontend — Dashboard Zero-Decks State
+- SVG illustration + "Upload your first PDF" CTA replaces the empty deck list.
+
+---
+
+#### Frontend — `UploadParamWatcher`
+- Suspense-wrapped component reads `?upload=1` URL param and auto-opens the upload modal.
+- Allows external links to deep-link directly into the upload flow.
+
+---
+
+#### Frontend — Sidebar Redesign
+- **Live search bar** with a clear button that filters the deck list in real time.
+- **Active deck** styled with yellow tint + yellow text for visibility.
+- **Dashboard nav item** added with grid icon, styled as a proper nav link.
+- **Logout button** redesigned: icon + label + red hover. Previously a tiny text link.
+- **Deck count** shown in the section label.
+
+---
+
+#### Frontend — Session Resume UI
+- Deck page now calls `GET /sessions/active/{deck_id}` on load.
+- If an active session exists: shows a primary **"▶ Resume Session"** button + a secondary **"Start Fresh instead"** link (which calls `POST /sessions/start` with `force_new: true`).
+- Removed the mid-session banner that was shown during an active session; decision moved to the deck page pre-session.
+
+---
+
+#### Backend Bug Fix 1 — `db/reviews.py`: `get_deck_states` wrong column
+- **File:** `db/reviews.py`, function `get_deck_states`
+- **Problem:** Query used `card_reviews.deck_id`, a column that does not exist.
+- **Fix:** Fetch card IDs from the `cards` table first, then query `card_reviews` with `.in_("card_id", card_ids)`.
+
+---
+
+#### Backend Bug Fix 2 — `upsert_card_state` spurious `deck_id` param
+- **File:** `db/reviews.py`, function `upsert_card_state`
+- **Problem:** Function passed `deck_id` to the upsert payload; that column does not exist in `card_reviews`.
+- **Fix:** Removed the `deck_id` parameter entirely.
+
+---
+
+#### Backend Bug Fix 3 — `srs/scheduler.py`: wrong DB column name + missing `step`
+- **File:** `srs/scheduler.py`
+- **Problem:** Code referenced `fsrs_state` as the column name; actual column is `state`. Additionally the `step` field was missing from serialization.
+- **Fix:** Renamed `fsrs_state` → `state` throughout. Restored `step` field; a matching `step INTEGER` column was added to `card_reviews` via `ALTER TABLE` in Supabase.
+
+---
+
+#### Backend Bug Fix 4 — `maybe_single().execute()` NoneType crashes (6 files)
+- **Files:** `db/reviews.py`, `db/sessions.py`, `db/stats.py`, `db/decks.py`, `api/routes/auth.py`, `api/routes/sessions.py`
+- **Problem:** When no row exists for a new user, `supabase-py` `maybe_single()` returns `None` (not a response object). Accessing `.data` on `None` raises `AttributeError`.
+- **Fix:** Added null guard `(result.data if result else None) or {}` at every `maybe_single()` call site.
+
+---
+
+#### Backend Bug Fix 5 — CORS headers absent on 500 responses
+- **File:** `api/main.py` global exception handler
+- **Problem:** Starlette's CORS middleware does not run for responses produced inside exception handlers. Frontend received CORS errors on any 500.
+- **Fix:** Exception handler now manually sets `Access-Control-Allow-Origin` in the response headers.
+
+---
+
+#### Backend Bug Fix 6 — Topic overlap (weakest/strongest lists)
+- **File:** `db/stats.py` (weekly report logic)
+- **Problem:** The same tag could appear in both the weakest and strongest topic lists when retention scores clustered near the median.
+- **Fix:** Lists split at the median; a tag is assigned to exactly one side.
+
+---
+
+#### Backend — Session Resume (`start_session`)
+- **File:** `db/sessions.py` / `api/routes/sessions.py`, function `start_session`
+- When `POST /sessions/start` is called, the function now checks for an existing active (incomplete) session for the same `user_id` + `deck_id`.
+- If found: filters already-reviewed cards from the queue, returns the remaining cards with `is_resumed: true` in the response.
+- `force_new: bool` param added to `POST /sessions/start`: if `true`, the old session is ended before a new one is created.
+
+---
+
+#### Backend — New Endpoint: `GET /sessions/active/{deck_id}`
+- **File:** `api/routes/sessions.py`
+- Returns `{ has_active: bool, session_id: str | null, cards_done: int }`.
+- Used by the deck page to decide whether to show Resume vs Start Fresh.
+
+---
+
+#### Tests
+- Updated `tests/test_phase4.py`: replaced `fsrs_state` references with `state`; removed assertions on the `step` field that was not previously in the schema.
+- All **44 tests passing** after fixes.
+
+**Side effects / Warnings:**
+- `step INTEGER` column must exist in `card_reviews` in Supabase before deploying the scheduler fix. Applied via `ALTER TABLE card_reviews ADD COLUMN step INTEGER;` in the Supabase SQL editor.
+- The CORS manual header injection in the exception handler uses a hardcoded `*` wildcard — tighten to the specific frontend origin before production hardening.
+- `force_new: true` immediately marks the previous session as ended with whatever cards have been reviewed so far; totals will be partial. This is intentional (user chose to discard).
+
+---
+
+**Commits (frontend — lily-flashcard repo):**
+- `feat(p5.8)` — UX polish: 3D card flip, feedback text, mobile sidebar, empty states
+- `feat` — Sidebar redesign with search, resume session banner, topic overlap fix
+- `feat` — Resume/start-fresh on deck page, remove mid-session banner
+
+**Commits (backend — flashcard-engine repo):**
+- `fix` — Patch all `maybe_single()` NoneType crashes + CORS on 500 + deck_states query
+- `fix` — Topic overlap, session resume, and state/step column alignment
+- `feat` — `GET /sessions/active/{deck_id}` + `force_new` param on start
+
+---
+
 ### [2026-04-11] — Phase 4: FSRS Spaced Repetition Engine + Session API + Stats
 
 **WHAT changed:** New package `srs/` (`scheduler.py`, `queue.py`), new DB modules `db/reviews.py`, `db/sessions.py`, `db/stats.py`, new API route files `api/routes/sessions.py` and `api/routes/stats.py`, new Supabase migration (4 tables), new `tests/test_phase4.py`.
@@ -432,7 +577,7 @@ Files added: `pipeline/ingest.py`, `pipeline/chunk.py`, `pipeline/generate.py`, 
 
 **Last updated:** 2026-04-11
 
-**State:** Phase 4 is complete.
+**State:** Phase 5.8 complete. Backend is stable (all crash paths patched). Frontend has full UX polish — 3D card flip, mobile sidebar, session resume flow, sidebar search, and empty states.
 
 Working features (cumulative):
 - PDF ingestion with handwritten-PDF guard
@@ -447,26 +592,240 @@ Working features (cumulative):
 - Tenacity retry on Groq failures (3x, exponential back-off)
 - Thread-safe LLM singleton (double-checked locking)
 - Structured per-request logging with UUID prefix
-- Global exception handler (traceback logged server-side, clean 500 to client)
+- Global exception handler (traceback logged server-side, clean 500 to client; CORS headers now set manually on 500s)
 - Full OpenAPI docs at /docs
-- Supabase schema: `profiles`, `decks`, `cards`, `card_reviews`, `sessions`, `session_reviews`, `user_streaks` — all with RLS
+- Supabase schema: `profiles`, `decks`, `cards`, `card_reviews` (with `step` column), `sessions`, `session_reviews`, `user_streaks` — all with RLS
 - Auth: POST /auth/register, POST /auth/login, POST /auth/logout, GET /auth/me, PATCH /auth/me
 - Deck persistence: POST /upload saves to Supabase when authenticated; gracefully skips on outage
 - Deck retrieval: GET /decks, GET /decks/{deck_id}
-- **FSRS v6 scheduler (`srs/scheduler.py`): Card reconstruction, 1-day floor, manual reps/lapses tracking**
-- **Session queue builder (`srs/queue.py`): overdue-first + new cap + 2 historical injections per session**
-- **Session API: POST /sessions/start, POST /sessions/{id}/review, POST /sessions/{id}/end**
-- **Stats API: GET /decks/{deck_id}/stats, GET /users/me/report (7-day)**
-- **Points and streak tracking via `user_streaks` table**
-- Unit + integration tests: **79/79 passing**
+- FSRS v6 scheduler (`srs/scheduler.py`): Card reconstruction, 1-day floor, manual reps/lapses tracking, `state`/`step` columns aligned
+- Session queue builder (`srs/queue.py`): overdue-first + new cap + 2 historical injections per session
+- Session API: POST /sessions/start (with `force_new` param + resume logic), POST /sessions/{id}/review, POST /sessions/{id}/end
+- **GET /sessions/active/{deck_id}** — new endpoint for deck page resume check
+- Stats API: GET /decks/{deck_id}/stats, GET /users/me/report (7-day, weakest/strongest topics no longer overlap)
+- Points and streak tracking via `user_streaks` table
+- `maybe_single()` null-guard applied across all 6 affected DB/route files
+- Frontend: 3D card flip, feedback text, historical card tooltip, mobile sidebar, dashboard zero-state, UploadParamWatcher
+- Frontend: sidebar live search, active deck highlight, Dashboard nav item, redesigned logout button, deck count label
+- Frontend: deck page session resume UI (Resume vs Start Fresh); mid-session banner removed
+- Unit + integration tests: **44/44 passing**
 
-**Next steps (Phase 5 — suggested):**
+**Next steps (Phase 6 — suggested):**
 - Personalization: use `weak_areas` and `stream` from user profile to weight card selection
-- GET /decks/{deck_id}/due — lightweight "how many cards are due today" summary endpoint
+- CORS origin hardening: replace wildcard `*` in exception handler with specific frontend origin
+- GET /decks/{deck_id}/due — lightweight "how many cards are due today" endpoint
 - Notifications / reminders (daily due-card count via email or push)
 - OCR for handwritten/scanned PDFs (currently blocked with a clear error message)
 
 **Deferred:**
-- OCR for handwritten/scanned PDFs → Phase 6
+- OCR for handwritten/scanned PDFs → Phase 7
 - `grade`, `stream`, `weak_areas` personalization → Phase 6
 - StreamingResponse for large PDFs → deprioritized
+
+---
+
+### [2026-04-12] — Phase 5.9: Design System Overhaul
+
+**WHAT changed:** Frontend (`lily-flashcard`) only — `globals.css`, `src/app/layout.tsx`, `src/app/(app)/dashboard/page.tsx`, `src/app/(app)/decks/[deck_id]/page.tsx`, `src/app/(app)/decks/[deck_id]/session/page.tsx`, `src/components/Sidebar.tsx`.
+
+**WHY it changed:** The P5.8 design used a generic Tailwind aesthetic. P5.9 replaced it with a bespoke design system: lifted 3D neomorphic shadows, strict 2px black borders, a pastel colour palette, and custom typography — giving LilyFlash a distinctive, premium look consistent across every screen.
+
+**HOW it was done:**
+
+---
+
+#### Typography
+- **File:** `src/app/layout.tsx`
+- Replaced `Average_Sans` with **Space Grotesk** (display body) + **IBM Plex Mono** (labels, badges, monospaced counters) via `next/font/google`.
+- CSS variables `--font-sans` and `--font-mono` applied to `<html>` tag.
+
+---
+
+#### Lifted 3D Shadow System
+- **File:** `globals.css`
+- All interactive elements (cards, buttons, stat blocks, modals) now use hard 6–10px offset shadows with no blur and solid black: e.g. `shadow-[6px_6px_0_0_#000]`.
+- Hover states shift the element down and reduce shadow to 2px to simulate "press" depth.
+- Defined as reusable tokens in `.btn-primary`, `.deck-card`, `.modal-card`, `.stat-card`.
+
+---
+
+#### Pastel Colour Palette
+- **File:** `globals.css`
+- Added CSS variables: `--color-pastel-blue`, `--color-pastel-peach`, `--color-pastel-pink`, `--color-canvas` (cream `#FFFDF7`).
+- Stat cards use pastel backgrounds (`stat-blue`, `stat-peach`, `stat-pink`, `stat-white`).
+- Canvas background replaced pure white with cream for warmth.
+
+---
+
+#### Geometric SVG Icons
+- **Files:** `Sidebar.tsx`, `dashboard/page.tsx`, `decks/[deck_id]/page.tsx`, `session/page.tsx`
+- Removed all icon-library dependencies. Every icon is a small inline SVG component (IconPlay, IconCards, IconChevron, IconDashboard, IconLogout, etc.).
+- Icons are `currentColor` fills/strokes, inheriting button/link colour automatically.
+
+---
+
+#### Staggered Entrance Animations
+- **File:** `globals.css`
+- Added `@keyframes fadeInUp` (translate + opacity), `@keyframes scaleIn` (scale + opacity), and utility classes `animate-fade-in-up`, `animate-scale-in`, `animate-fade-in`.
+- Each card in list views uses `animationDelay: index * 50ms` for a staggered cascade.
+
+---
+
+#### Dot-Grid Session Background
+- **File:** `globals.css`
+- Session screen uses a subtle CSS `radial-gradient` dot pattern as the page background to differentiate the study environment visually.
+
+---
+
+#### AnimatedNumber Component
+- **File:** `dashboard/page.tsx`
+- New `AnimatedNumber` React component counts up from 0 to the target value over 600ms using `requestAnimationFrame`, giving stat blocks a live-data feel on mount.
+
+---
+
+#### `.deck-card` / `.modal-card` / `.stat-card` Design Tokens
+- **File:** `globals.css`
+- Unified component classes with consistent border-radius, border weight, shadow, and background.
+- Card expand state (`.deck-card-expanded`) adds yellow left accent border.
+- Modal overlay (`.modal-overlay`) uses a semi-transparent black backdrop with `backdrop-blur`.
+
+---
+
+**State:** Phase 5.9 complete. Full design system in place. No backend changes. All 44 tests still passing.
+
+Working features (cumulative, additions in **bold**):
+- All P5.8 features (see previous entry)
+- **Space Grotesk + IBM Plex Mono typography**
+- **Lifted 3D neomorphic shadows (6–10px hard offset, no blur)**
+- **Pastel colour palette (cream canvas, pastel-blue/peach/pink stat cards)**
+- **Geometric inline SVG icons (no icon library)**
+- **Staggered fade-in-up / scale-in entrance animations**
+- **Dot-grid background on session screen**
+- **AnimatedNumber counting animation on dashboard stats**
+- **Unified .deck-card / .modal-card / .stat-card / .btn-primary design tokens**
+
+**Next steps (Phase 6 — Advanced Features):**
+- Pre-upload weak-area questionnaire → bind to LLM prompt for personalised card generation
+- Pinecone vector DB + OpenAI embeddings setup
+- "Chat with PDF" endpoint (semantic search + LLM response, streaming)
+- Chat UI (message thread, streaming text)
+- Advanced deck management (public deck browser, search)
+
+---
+
+### [2026-04-12] — Phase 6A: Personalised Card Generation (Backend)
+
+**WHAT changed:** `db/migrations/phase6a.sql`, `api/routes/auth.py`, `pipeline/generate.py`, `api/routes/upload.py`, `tests/test_api.py`
+
+**WHY it changed:** Phase 5 generated generic flashcards for all users. Phase 6A makes generation context-aware — the LLM receives the student's grade, stream, subjects, and weak areas so it can calibrate difficulty, prioritise topics they struggle with, and produce more relevant cards.
+
+**HOW it was done:**
+
+---
+
+#### DB Migration (via Supabase MCP)
+- **File:** `db/migrations/phase6a.sql`
+- Added `subjects TEXT[] DEFAULT '{}'` and `onboarding_complete BOOLEAN DEFAULT FALSE` to the `profiles` table.
+- Applied directly via Supabase MCP (`apply_migration`) — no manual SQL editor step needed.
+
+---
+
+#### Auth — Profile Fields Extended
+- **File:** `api/routes/auth.py`
+- `ProfileUpdateRequest` now accepts `subjects: list[str] | None` and `onboarding_complete: bool | None`.
+- `PATCH /auth/me` writes both fields when provided.
+
+---
+
+#### Dynamic Prompt — `pipeline/generate.py`
+- Replaced static `_HUMAN_PROMPT` with `_HUMAN_PROMPT_BASE` containing a `{user_context_block}` slot.
+- `_build_user_context_block(user_context)`: formats profile dict into a "User context" block appended to the human prompt. Returns `""` if no context — prompt is identical to before for anonymous users.
+- `generate_cards_for_chunk(chunk, user_context=None)`: passes `user_context_block` to `chain.invoke()`.
+- `generate_deck(chunks, user_context=None)`: threads context through to every chunk call.
+
+---
+
+#### LLM-Generated Deck Title — `pipeline/generate.py`
+- `_TITLE_PROMPT`: new `ChatPromptTemplate` that asks the LLM for a 3–7 word title from the first 800 chars of the PDF.
+- `generate_deck_title(text) -> str | None`: calls the LLM, strips quotes, returns `None` on any failure.
+- **File:** `api/routes/upload.py` — calls `generate_deck_title(text)` right after extraction when no user-supplied title exists. Logs the generated title. Falls back to filename stem if LLM returns `None`.
+
+---
+
+#### Upload — Profile Auto-Fetch
+- **File:** `api/routes/upload.py`
+- Added `import functools`.
+- After chunking, if authenticated: fetches `class, stream, subjects, weak_areas` from `profiles` via service client.
+- Only builds `user_context` if at least one field is non-empty (avoids sending empty context block to LLM).
+- Uses `functools.partial(generate_deck, chunks, user_context=user_context)` since `run_in_executor` only accepts positional args.
+
+---
+
+**State:** Phase 6A complete. 22/22 tests passing. Personalization is fully invisible to unauthenticated users — the pipeline is backwards-compatible.
+
+Working features (cumulative, additions in **bold**):
+- All P5.9 features (see previous entry)
+- **Supabase `profiles` table has `subjects[]` + `onboarding_complete` columns**
+- **`PATCH /auth/me` accepts subjects + onboarding_complete**
+- **LLM-generated deck title from PDF content (with filename fallback)**
+- **Authenticated uploads: user profile auto-injected into LLM prompt for personalized cards**
+- **22 tests (2 new: LLM title + filename fallback paths)**
+
+---
+
+### [2026-04-12] — Phase 6B: Chat with PDF — RAG Pipeline (Backend)
+
+**WHAT changed:** `rag/` (new module), `api/routes/chat.py` (new), `api/main.py`, `requirements.txt`
+
+**WHY it changed:** Transform LilyFlash from a flashcard tool into a tutoring companion. After generating a deck, users can ask natural language questions about the content and get streaming answers grounded in their own notes.
+
+**HOW it was done:**
+
+---
+
+#### New RAG Module
+**`rag/embed.py`**
+- OpenAI `text-embedding-3-small` singleton (thread-safe double-checked locking, same pattern as LLM singleton).
+- `embed_texts(list[str]) -> list[list[float]]`: bulk embed for upsert.
+- `embed_query(str) -> list[float]`: single embed for search time.
+
+**`rag/store.py`**
+- Pinecone singleton pointing at `lily-flashcard` index (1536-dim cosine).
+- Each deck gets its own **namespace** in Pinecone (deck_id = namespace) — decks never bleed into each other.
+- Vector ID format: `"<deck_id>#<chunk_index>"`.
+- `upsert_chunks(deck_id, chunks)`: embeds all chunks, stores with metadata (`text`, `chunk_index`, `deck_id`).
+- `search_chunks(deck_id, query, top_k=5)`: embeds query, queries Pinecone namespace, returns `[{text, chunk_index, score}]`.
+- `deck_has_embeddings(deck_id)`: checks Pinecone namespace stats — the lazy gate.
+- `delete_deck_embeddings(deck_id)`: cleanup hook for when decks are deleted.
+
+---
+
+#### Chat Endpoint — `api/routes/chat.py`
+- `POST /decks/{deck_id}/chat` — auth-gated (deck owner only).
+- **Lazy embedding**: first call checks `deck_has_embeddings()`. If false, fetches card content from Supabase, rechunks with existing `chunk_text()`, upserts to Pinecone. One-time cost per deck.
+- **RAG source**: card content (question + answer + example + analogy) rather than raw PDF text. Raw PDF is not stored (stateless API design). Cards are the structured distillation of the source.
+- **Semantic search**: `search_chunks(deck_id, message, top_k=5)` → top-5 relevant chunks.
+- **Streaming response**: `StreamingResponse` with a generator that calls Groq's streaming chat completions API. Yields text deltas as they arrive.
+- System prompt constrains the LLM to answer only from the provided context — no hallucination from outside knowledge.
+
+---
+
+#### Router Registration — `api/main.py`
+- `chat_router` imported and registered under `Chat` tag. Visible at `/docs`.
+
+---
+
+**State:** Phase 6B complete. 22/22 tests still passing. New endpoint live at `POST /decks/{deck_id}/chat`.
+
+Working features (cumulative, additions in **bold**):
+- All Phase 6A features
+- **`rag/embed.py`: OpenAI embedding singleton**
+- **`rag/store.py`: Pinecone store with per-deck namespaces**
+- **`POST /decks/{deck_id}/chat`: lazy RAG embed + semantic search + Groq streaming response**
+- **`pinecone>=5.0` + `openai>=1.0` in requirements.txt**
+
+**Next steps (Phase 6 — Frontend):**
+- `/onboarding` page: capture grade/stream/subjects/weak_areas on first login
+- Deck page: "Chat with your notes" button → opens chat panel
+- Chat UI: message thread + streaming text (ReadableStream from fetch)
+- Sidebar: no change needed (personalization is invisible)

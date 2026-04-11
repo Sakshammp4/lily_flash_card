@@ -166,19 +166,27 @@ export default function DeckPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
     setError("");
 
-    Promise.all([
-      api.get<DeckDetail>(`/decks/${deck_id}`),
-      api.get<DeckStats>(`/decks/${deck_id}/stats`),
-    ])
-      .then(([deckRes, statsRes]) => {
-        setDeck(deckRes.data);
-        setStats(statsRes.data);
-      })
-      .catch(() => setError("Could not load deck. It may have been deleted."))
-      .finally(() => setLoading(false));
+    Promise.allSettled([
+      api.get<DeckDetail>(`/decks/${deck_id}`, { signal: controller.signal }),
+      api.get<DeckStats>(`/decks/${deck_id}/stats`, { signal: controller.signal }),
+    ]).then(([deckResult, statsResult]) => {
+      if (controller.signal.aborted) return;
+      if (deckResult.status === "rejected") {
+        setError("Could not load deck. It may have been deleted.");
+      } else {
+        setDeck(deckResult.value.data);
+      }
+      if (statsResult.status === "fulfilled") {
+        setStats(statsResult.value.data);
+      }
+      setLoading(false);
+    });
+
+    return () => controller.abort();
   }, [deck_id]);
 
   // ── Loading ──

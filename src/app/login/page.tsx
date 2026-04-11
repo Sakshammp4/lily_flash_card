@@ -3,8 +3,11 @@
 import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import api from "@/lib/api";
+import api, { getApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+import Logo from "@/components/Logo";
+import Spinner from "@/components/Spinner";
+import ErrorAlert from "@/components/ErrorAlert";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -25,11 +28,8 @@ export default function LoginPage() {
       const { data } = await api.post("/auth/login", { email, password });
       login(data.access_token, data.user_id);
       router.replace("/dashboard");
-    } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data
-          ?.detail ?? "Invalid email or password.";
-      setError(msg);
+    } catch (err) {
+      setError(getApiError(err, "Invalid email or password."));
     } finally {
       setIsLoading(false);
     }
@@ -39,20 +39,10 @@ export default function LoginPage() {
     <div className="grid-bg min-h-screen flex items-center justify-center px-4">
       <div className="w-full max-w-md">
 
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <span className="text-2xl font-black tracking-widest text-[var(--color-brand-black)] uppercase">
-            Lily
-          </span>
-          <span className="ml-1 text-2xl font-black tracking-widest text-[var(--color-brand-yellow)] uppercase">
-            Flashcard
-          </span>
-          <p className="text-xs text-[var(--color-text-muted)] font-mono mt-1 uppercase tracking-widest">
-            Math · Spaced Repetition
-          </p>
+        <div className="mb-8">
+          <Logo />
         </div>
 
-        {/* Card */}
         <div className="card p-8">
           <h1 className="text-2xl font-bold text-[var(--color-text-primary)] mb-1">
             Welcome back
@@ -63,7 +53,6 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
 
-            {/* Email */}
             <div className="flex flex-col gap-1">
               <label className="text-xs font-bold uppercase tracking-widest text-[var(--color-text-primary)]">
                 Email
@@ -79,7 +68,6 @@ export default function LoginPage() {
               />
             </div>
 
-            {/* Password */}
             <div className="flex flex-col gap-1">
               <label className="text-xs font-bold uppercase tracking-widest text-[var(--color-text-primary)]">
                 Password
@@ -104,39 +92,22 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {/* Error */}
-            {error && (
-              <p className="text-xs text-[var(--color-accent-red)] bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                {error}
-              </p>
-            )}
+            <ErrorAlert message={error} />
 
-            {/* Submit */}
             <button
               type="submit"
               disabled={isLoading}
               className="btn-primary w-full mt-2 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
-              {isLoading ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-[var(--color-brand-black)] border-t-transparent rounded-full animate-spin" />
-                  Signing in...
-                </>
-              ) : (
-                "Sign In"
-              )}
+              {isLoading ? <><Spinner size="sm" /> Signing in...</> : "Sign In"}
             </button>
 
           </form>
         </div>
 
-        {/* Footer link */}
         <p className="text-center text-sm text-[var(--color-text-muted)] mt-4">
           Don&apos;t have an account?{" "}
-          <Link
-            href="/register"
-            className="font-bold text-[var(--color-text-primary)] underline underline-offset-2"
-          >
+          <Link href="/register" className="font-bold text-[var(--color-text-primary)] underline underline-offset-2">
             Register
           </Link>
         </p>

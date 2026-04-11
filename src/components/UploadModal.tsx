@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import api from "@/lib/api";
+import Spinner from "@/components/Spinner";
+import ErrorAlert from "@/components/ErrorAlert";
 
 interface UploadModalProps {
   onClose: () => void;
@@ -12,7 +13,6 @@ interface UploadModalProps {
 type UploadState = "idle" | "uploading" | "error";
 
 export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
-  const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<UploadState>("idle");
   const [error, setError] = useState("");
@@ -36,8 +36,7 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
         headers: { "Content-Type": "multipart/form-data" },
       });
       const deckId = data.deck_id ?? data.id;
-      onSuccess(deckId);
-      router.push(`/decks/${deckId}`);
+      onSuccess(deckId); // parent closes modal and navigates
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 400) {
@@ -67,15 +66,13 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
       setFileName(file.name);
       uploadFile(file);
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // uploadFile is stable within one modal mount; recreated on each open
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function handleDragOver(e: React.DragEvent) {
     e.preventDefault();
     setDragging(true);
-  }
-
-  function handleDragLeave() {
-    setDragging(false);
   }
 
   return (
@@ -85,7 +82,6 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
     >
       <div className="card w-full max-w-md p-8">
 
-        {/* Header */}
         <div className="flex items-start justify-between mb-6">
           <div>
             <p className="text-[10px] font-mono uppercase tracking-widest text-[var(--color-text-muted)] mb-0.5">
@@ -103,12 +99,11 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
           </button>
         </div>
 
-        {/* Drop zone */}
         {state !== "uploading" && (
           <div
             onDrop={handleDrop}
             onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
+            onDragLeave={() => setDragging(false)}
             onClick={() => inputRef.current?.click()}
             className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-all mb-4 ${
               dragging
@@ -133,11 +128,10 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
           </div>
         )}
 
-        {/* Uploading state */}
         {state === "uploading" && (
           <div className="border-2 border-dashed border-[var(--color-brand-yellow)] rounded-xl p-10 text-center mb-4 bg-yellow-50">
             <div className="flex justify-center mb-3">
-              <div className="w-8 h-8 border-2 border-[var(--color-brand-black)] border-t-transparent rounded-full animate-spin" />
+              <Spinner size="lg" />
             </div>
             <p className="text-sm font-semibold text-[var(--color-text-primary)] mb-1">
               Generating your flashcards...
@@ -148,14 +142,9 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
           </div>
         )}
 
-        {/* Error */}
-        {error && (
-          <p className="text-xs text-[var(--color-accent-red)] bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">
-            {error}
-          </p>
-        )}
+        <ErrorAlert message={error} />
+        {error && <div className="mb-4" />}
 
-        {/* Footer */}
         <div className="flex gap-3">
           {state === "error" && (
             <button

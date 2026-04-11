@@ -3,8 +3,11 @@
 import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import api from "@/lib/api";
+import api, { getApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+import Logo from "@/components/Logo";
+import Spinner from "@/components/Spinner";
+import ErrorAlert from "@/components/ErrorAlert";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -33,15 +36,11 @@ export default function RegisterPage() {
     setIsLoading(true);
     try {
       await api.post("/auth/register", { email, password });
-      // Auto-login after registration
       const { data } = await api.post("/auth/login", { email, password });
       login(data.access_token, data.user_id);
       router.replace("/dashboard");
-    } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data
-          ?.detail ?? "Registration failed. Please try again.";
-      setError(msg);
+    } catch (err) {
+      setError(getApiError(err, "Registration failed. Please try again."));
     } finally {
       setIsLoading(false);
     }
@@ -53,20 +52,10 @@ export default function RegisterPage() {
     <div className="grid-bg min-h-screen flex items-center justify-center px-4">
       <div className="w-full max-w-md">
 
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <span className="text-2xl font-black tracking-widest text-[var(--color-brand-black)] uppercase">
-            Lily
-          </span>
-          <span className="ml-1 text-2xl font-black tracking-widest text-[var(--color-brand-yellow)] uppercase">
-            Flashcard
-          </span>
-          <p className="text-xs text-[var(--color-text-muted)] font-mono mt-1 uppercase tracking-widest">
-            Math · Spaced Repetition
-          </p>
+        <div className="mb-8">
+          <Logo />
         </div>
 
-        {/* Card */}
         <div className="card p-8">
           <h1 className="text-2xl font-bold text-[var(--color-text-primary)] mb-1">
             Create account
@@ -77,7 +66,6 @@ export default function RegisterPage() {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
 
-            {/* Email */}
             <div className="flex flex-col gap-1">
               <label className="text-xs font-bold uppercase tracking-widest text-[var(--color-text-primary)]">
                 Email
@@ -93,7 +81,6 @@ export default function RegisterPage() {
               />
             </div>
 
-            {/* Password */}
             <div className="flex flex-col gap-1">
               <label className="text-xs font-bold uppercase tracking-widest text-[var(--color-text-primary)]">
                 Password
@@ -118,7 +105,6 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* Confirm Password */}
             <div className="flex flex-col gap-1">
               <label className="text-xs font-bold uppercase tracking-widest text-[var(--color-text-primary)]">
                 Confirm Password
@@ -131,51 +117,30 @@ export default function RegisterPage() {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Repeat password"
                 className={`border rounded-lg px-4 py-2.5 text-sm bg-white text-[var(--color-text-primary)] placeholder:text-[var(--color-text-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-yellow)] transition-colors ${
-                  passwordsMatch
-                    ? "border-[var(--color-border-dark)]"
-                    : "border-[var(--color-accent-red)]"
+                  passwordsMatch ? "border-[var(--color-border-dark)]" : "border-[var(--color-accent-red)]"
                 }`}
               />
               {!passwordsMatch && (
-                <p className="text-xs text-[var(--color-accent-red)]">
-                  Passwords do not match
-                </p>
+                <p className="text-xs text-[var(--color-accent-red)]">Passwords do not match</p>
               )}
             </div>
 
-            {/* Error */}
-            {error && (
-              <p className="text-xs text-[var(--color-accent-red)] bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                {error}
-              </p>
-            )}
+            <ErrorAlert message={error} />
 
-            {/* Submit */}
             <button
               type="submit"
               disabled={isLoading || !passwordsMatch}
               className="btn-primary w-full mt-2 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
-              {isLoading ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-[var(--color-brand-black)] border-t-transparent rounded-full animate-spin" />
-                  Creating account...
-                </>
-              ) : (
-                "Create Account"
-              )}
+              {isLoading ? <><Spinner size="sm" /> Creating account...</> : "Create Account"}
             </button>
 
           </form>
         </div>
 
-        {/* Footer link */}
         <p className="text-center text-sm text-[var(--color-text-muted)] mt-4">
           Already have an account?{" "}
-          <Link
-            href="/login"
-            className="font-bold text-[var(--color-text-primary)] underline underline-offset-2"
-          >
+          <Link href="/login" className="font-bold text-[var(--color-text-primary)] underline underline-offset-2">
             Sign In
           </Link>
         </p>

@@ -94,7 +94,7 @@ export default function Sidebar({ onNewDeck, refreshKey = 0 }: SidebarProps) {
         )}
 
         {!loading && decks.map((deck) => {
-          const isActive = pathname === `/decks/${deck.id}`;
+          const isActive = pathname.startsWith(`/decks/${deck.id}`);
           return (
             <Link
               key={deck.id}

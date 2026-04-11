@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import api from "@/lib/api";
+import Spinner from "@/components/Spinner";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -55,13 +56,24 @@ const GRADES = [
   { grade: 4, label: "Easy",  color: "bg-blue-100 text-blue-700 border border-blue-200 hover:bg-blue-200" },
 ];
 
-// ── Points float component ───────────────────────────────────────────────────
+// ── Points float — key prop remounts this to restart the animation ────────────
 
-function PointsFloat({ amount, key: _ }: { amount: number; key: number }) {
+function PointsFloat({ amount }: { amount: number }) {
   return (
     <span className="points-float absolute top-0 right-0 font-black text-[var(--color-accent-green)] text-lg pointer-events-none select-none">
       +{amount}
     </span>
+  );
+}
+
+// ── Stat card (reused in summary) ─────────────────────────────────────────────
+
+function StatCard({ label, value, bg }: { label: string; value: number | string; bg: string }) {
+  return (
+    <div className={`rounded-xl px-3 py-4 text-center ${bg}`}>
+      <p className="text-2xl font-black font-mono text-[var(--color-text-primary)]">{value}</p>
+      <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-muted)] mt-0.5">{label}</p>
+    </div>
   );
 }
 
@@ -71,13 +83,15 @@ export default function SessionPage() {
   const { deck_id } = useParams<{ deck_id: string }>();
   const router = useRouter();
 
+  // sessionKey increments on "Study Again" to re-trigger the start useEffect
+  const [sessionKey, setSessionKey] = useState(0);
+
   const [phase, setPhase] = useState<Phase>("starting");
   const [error, setError] = useState("");
 
   const sessionIdRef = useRef<string>("");
   const [queue, setQueue] = useState<SessionCard[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
-
   const [sessionPoints, setSessionPoints] = useState(0);
   const [streak, setStreak] = useState(0);
   const [summary, setSummary] = useState<EndResponse | null>(null);
@@ -87,14 +101,20 @@ export default function SessionPage() {
   const [floatAmount, setFloatAmount] = useState(0);
   const [showFloat, setShowFloat] = useState(false);
 
-  // ── Start session ──
+  // ── Start session — re-runs when sessionKey changes (Study Again) ──
   useEffect(() => {
+    setPhase("starting");
+    setQueue([]);
+    setCurrentIndex(0);
+    setSessionPoints(0);
+    setSummary(null);
+    setError("");
+
     api
       .post<StartResponse>("/sessions/start", { deck_id })
       .then(({ data }) => {
         sessionIdRef.current = data.session_id;
         setStreak(data.streak);
-        setSessionPoints(0);
         if (data.queue.length === 0) {
           setPhase("empty");
         } else {
@@ -106,7 +126,7 @@ export default function SessionPage() {
         setError("Could not start session. Please try again.");
         setPhase("error");
       });
-  }, [deck_id]);
+  }, [deck_id, sessionKey]);
 
   // ── Flip card ──
   const handleFlip = useCallback(() => setPhase("answer"), []);
@@ -134,7 +154,6 @@ export default function SessionPage() {
         const nextIndex = currentIndex + 1;
 
         if (nextIndex >= queue.length) {
-          // End session
           setPhase("ending");
           const { data: endData } = await api.post<EndResponse>(
             `/sessions/${sessionIdRef.current}/end`,
@@ -165,7 +184,7 @@ export default function SessionPage() {
       <div className="min-h-screen grid-bg flex items-center justify-center">
         <div className="card p-10 text-center max-w-sm w-full mx-4">
           <div className="flex justify-center mb-4">
-            <div className="w-8 h-8 border-2 border-[var(--color-brand-black)] border-t-transparent rounded-full animate-spin" />
+            <Spinner size="lg" />
           </div>
           <p className="text-sm text-[var(--color-text-muted)]">
             {phase === "starting" ? "Preparing your session..." : "Saving results..."}
@@ -180,16 +199,11 @@ export default function SessionPage() {
       <div className="min-h-screen grid-bg flex items-center justify-center px-4">
         <div className="card p-10 text-center max-w-sm w-full">
           <p className="text-5xl mb-4 select-none">✓</p>
-          <h2 className="text-2xl font-bold text-[var(--color-text-primary)] mb-2">
-            All caught up!
-          </h2>
+          <h2 className="text-2xl font-bold text-[var(--color-text-primary)] mb-2">All caught up!</h2>
           <p className="text-sm text-[var(--color-text-muted)] mb-6">
             No cards are due right now. Come back tomorrow to keep your streak going.
           </p>
-          <button
-            onClick={() => router.push(`/decks/${deck_id}`)}
-            className="btn-primary w-full"
-          >
+          <button onClick={() => router.push(`/decks/${deck_id}`)} className="btn-primary w-full">
             Back to Deck
           </button>
         </div>
@@ -217,54 +231,20 @@ export default function SessionPage() {
           <p className="text-[10px] font-mono uppercase tracking-widest text-[var(--color-text-muted)] mb-1">
             Session Complete
           </p>
-          <h2 className="text-3xl font-bold text-[var(--color-text-primary)] mb-6">
-            Great work!
-          </h2>
+          <h2 className="text-3xl font-bold text-[var(--color-text-primary)] mb-6">Great work!</h2>
 
           <div className="grid grid-cols-3 gap-3 mb-6">
-            <div className="bg-[var(--color-pastel-blue)] rounded-xl px-3 py-4">
-              <p className="text-2xl font-black font-mono text-[var(--color-text-primary)]">
-                {summary.cards_reviewed}
-              </p>
-              <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-muted)] mt-0.5">
-                Cards
-              </p>
-            </div>
-            <div className="bg-[var(--color-pastel-peach)] rounded-xl px-3 py-4">
-              <p className="text-2xl font-black font-mono text-[var(--color-text-primary)]">
-                +{summary.points_earned}
-              </p>
-              <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-muted)] mt-0.5">
-                Points
-              </p>
-            </div>
-            <div className="bg-[var(--color-pastel-pink)] rounded-xl px-3 py-4">
-              <p className="text-2xl font-black font-mono text-[var(--color-text-primary)]">
-                {summary.streak}
-              </p>
-              <p className="text-[10px] uppercase tracking-widest text-[var(--color-text-muted)] mt-0.5">
-                Streak
-              </p>
-            </div>
+            <StatCard label="Cards"  value={summary.cards_reviewed}  bg="bg-[var(--color-pastel-blue)]" />
+            <StatCard label="Points" value={`+${summary.points_earned}`} bg="bg-[var(--color-pastel-peach)]" />
+            <StatCard label="Streak" value={summary.streak}           bg="bg-[var(--color-pastel-pink)]" />
           </div>
 
           <div className="flex flex-col gap-3">
-            <button
-              onClick={() => router.push(`/decks/${deck_id}`)}
-              className="btn-primary w-full"
-            >
+            <button onClick={() => router.push(`/decks/${deck_id}`)} className="btn-primary w-full">
               View Deck Stats
             </button>
             <button
-              onClick={() => {
-                setPhase("starting");
-                setCurrentIndex(0);
-                setSessionPoints(0);
-                setQueue([]);
-                setSummary(null);
-                // re-trigger useEffect by navigating to same page
-                router.refresh();
-              }}
+              onClick={() => setSessionKey((k) => k + 1)}
               className="btn-secondary w-full"
             >
               Study Again
@@ -293,7 +273,6 @@ export default function SessionPage() {
           ← Exit
         </button>
 
-        {/* Progress bar */}
         <div className="flex-1 h-2 bg-[var(--color-border-subtle)] rounded-full overflow-hidden">
           <div
             className="h-full bg-[var(--color-brand-yellow)] rounded-full transition-all duration-500"
@@ -305,7 +284,6 @@ export default function SessionPage() {
           {currentIndex} / {queue.length}
         </p>
 
-        {/* Points ticker */}
         <div className="relative shrink-0">
           <span className="text-xs font-mono font-bold text-[var(--color-text-primary)]">
             {sessionPoints} pts
@@ -323,7 +301,6 @@ export default function SessionPage() {
       {/* Card area */}
       <div className="flex-1 flex flex-col items-center justify-center px-4 py-8">
 
-        {/* Historical badge */}
         {card.is_historical && (
           <div className="mb-4 flex items-center gap-2 bg-[var(--color-pastel-peach)] border border-orange-200 rounded-full px-4 py-1.5">
             <span className="text-xs font-bold text-orange-700 uppercase tracking-widest">
@@ -332,13 +309,7 @@ export default function SessionPage() {
           </div>
         )}
 
-        {/* Flash card */}
-        <div
-          className={`card w-full max-w-xl p-8 ${
-            card.is_historical ? "border-[var(--color-accent-orange)] border-2" : ""
-          }`}
-        >
-          {/* Tags + difficulty */}
+        <div className={`card w-full max-w-xl p-8 ${card.is_historical ? "border-[var(--color-accent-orange)] border-2" : ""}`}>
           <div className="flex flex-wrap items-center gap-2 mb-6">
             {card.tags?.map((tag) => (
               <span
@@ -355,12 +326,10 @@ export default function SessionPage() {
             )}
           </div>
 
-          {/* Question */}
           <p className="text-lg font-semibold text-[var(--color-text-primary)] leading-relaxed mb-6">
             {card.question}
           </p>
 
-          {/* Answer section */}
           {isAnswerPhase && (
             <div className="border-t border-[var(--color-border-subtle)] pt-6">
               <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-2">
@@ -372,18 +341,14 @@ export default function SessionPage() {
 
               {card.hint && (
                 <div className="bg-[var(--color-canvas)] rounded-lg px-4 py-3 mb-2">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-0.5">
-                    Hint
-                  </p>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-0.5">Hint</p>
                   <p className="text-xs text-[var(--color-text-primary)]">{card.hint}</p>
                 </div>
               )}
 
               {card.example && (
                 <div className="bg-[var(--color-canvas)] rounded-lg px-4 py-3">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-0.5">
-                    Example
-                  </p>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-0.5">Example</p>
                   <p className="text-xs text-[var(--color-text-primary)]">{card.example}</p>
                 </div>
               )}
@@ -391,7 +356,6 @@ export default function SessionPage() {
           )}
         </div>
 
-        {/* Action buttons */}
         <div className="mt-6 w-full max-w-xl">
           {phase === "question" && (
             <button onClick={handleFlip} className="btn-primary w-full text-base">
@@ -415,7 +379,7 @@ export default function SessionPage() {
 
           {phase === "reviewing" && (
             <div className="flex justify-center">
-              <div className="w-6 h-6 border-2 border-[var(--color-brand-black)] border-t-transparent rounded-full animate-spin" />
+              <Spinner size="md" />
             </div>
           )}
         </div>

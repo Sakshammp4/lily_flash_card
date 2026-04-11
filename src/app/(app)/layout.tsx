@@ -1,18 +1,21 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import AuthGuard from "@/components/AuthGuard";
 import Sidebar from "@/components/Sidebar";
 import UploadModal from "@/components/UploadModal";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [uploadOpen, setUploadOpen] = useState(false);
   const [deckRefreshKey, setDeckRefreshKey] = useState(0);
 
-  const handleUploadSuccess = useCallback(() => {
+  const handleUploadSuccess = useCallback((deckId: string) => {
     setUploadOpen(false);
-    setDeckRefreshKey((k) => k + 1); // triggers sidebar to re-fetch decks
-  }, []);
+    setDeckRefreshKey((k) => k + 1);
+    router.push(`/decks/${deckId}`);
+  }, [router]);
 
   return (
     <AuthGuard>

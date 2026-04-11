@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import Spinner from "@/components/Spinner";
@@ -8,33 +8,37 @@ import Spinner from "@/components/Spinner";
 // ── Animated Number Component ───────────────────────────────────────────────
 
 function AnimatedNumber({ value, suffix = "" }: { value: number; suffix?: string }) {
-  const [displayValue, setDisplayValue] = useState(0);
-  const [hasAnimated, setHasAnimated] = useState(false);
+  const [displayValue, setDisplayValue] = useState(value);
+  const prevValueRef = useRef<number | null>(null);
   
   useEffect(() => {
-    if (!hasAnimated && value > 0) {
+    // Always animate from 0 on first load or when value changes
+    if (prevValueRef.current !== value) {
       const duration = 800;
       const steps = 30;
       const stepDuration = duration / steps;
-      const increment = value / steps;
-      let current = 0;
+      const startValue = prevValueRef.current === null ? 0 : displayValue;
+      const diff = value - startValue;
+      let step = 0;
       
       const timer = setInterval(() => {
-        current += increment;
-        if (current >= value) {
+        step++;
+        const progress = step / steps;
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = startValue + diff * eased;
+        
+        if (step >= steps) {
           setDisplayValue(value);
           clearInterval(timer);
         } else {
-          setDisplayValue(Math.floor(current));
+          setDisplayValue(Math.round(current));
         }
       }, stepDuration);
       
-      setHasAnimated(true);
+      prevValueRef.current = value;
       return () => clearInterval(timer);
-    } else if (value === 0) {
-      setDisplayValue(0);
     }
-  }, [value, hasAnimated]);
+  }, [value]);
   
   return <span>{displayValue}{suffix}</span>;
 }

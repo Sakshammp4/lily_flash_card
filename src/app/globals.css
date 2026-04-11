@@ -668,6 +668,23 @@ body {
   box-shadow: 8px 8px 0 0 var(--color-brand-yellow);
 }
 
+/* ── Retention Bar ──────────────────────────────────────────────────────────── */
+
+.retention-bar {
+  height: 0.75rem;
+  background: var(--color-canvas);
+  border: 2px solid var(--color-brand-black);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  box-shadow: 2px 2px 0 0 var(--color-brand-black);
+}
+
+.retention-bar-fill {
+  height: 100%;
+  background: var(--color-brand-yellow);
+  transition: width 500ms ease;
+}
+
 /* ── Animation Utilities ────────────────────────────────────────────────────── */
 
 @keyframes fade-in-up {

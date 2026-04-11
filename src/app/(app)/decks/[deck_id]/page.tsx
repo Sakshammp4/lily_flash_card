@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import api from "@/lib/api";
 
@@ -182,6 +182,181 @@ function CardItem({ card, index }: { card: Card; index: number }) {
   );
 }
 
+function IconChat({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+
+function IconSend({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="22" y1="2" x2="11" y2="13" />
+      <polygon points="22 2 15 22 11 13 2 9 22 2" />
+    </svg>
+  );
+}
+
+// ── Chat types ────────────────────────────────────────────────────────────────
+
+interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  streaming?: boolean;
+}
+
+// ── Chat panel ────────────────────────────────────────────────────────────────
+
+function ChatPanel({ deckId }: { deckId: string }) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  async function sendMessage() {
+    const text = input.trim();
+    if (!text || sending) return;
+
+    setInput("");
+    setSending(true);
+
+    // Add user message + empty assistant placeholder
+    setMessages((prev) => [
+      ...prev,
+      { role: "user", content: text },
+      { role: "assistant", content: "", streaming: true },
+    ]);
+
+    try {
+      const token = localStorage.getItem("access_token");
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/decks/${deckId}/chat`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ message: text }),
+        }
+      );
+
+      if (!response.ok || !response.body) {
+        throw new Error("Chat request failed.");
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let accumulated = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        accumulated += decoder.decode(value, { stream: true });
+        setMessages((prev) => {
+          const updated = [...prev];
+          updated[updated.length - 1] = { role: "assistant", content: accumulated, streaming: true };
+          return updated;
+        });
+      }
+
+      // Mark streaming done
+      setMessages((prev) => {
+        const updated = [...prev];
+        updated[updated.length - 1] = { role: "assistant", content: accumulated, streaming: false };
+        return updated;
+      });
+    } catch {
+      setMessages((prev) => {
+        const updated = [...prev];
+        updated[updated.length - 1] = {
+          role: "assistant",
+          content: "Something went wrong. Please try again.",
+          streaming: false,
+        };
+        return updated;
+      });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="mt-10 animate-fade-in-up" style={{ animationDelay: "200ms" }}>
+      {/* Header */}
+      <div className="flex items-center gap-2 mb-4">
+        <IconChat className="w-4 h-4 text-[var(--color-brand-yellow)]" />
+        <p className="section-label mb-0">Chat with your notes</p>
+      </div>
+
+      {/* Message thread */}
+      <div className="card p-0 overflow-hidden">
+        <div className="h-80 overflow-y-auto p-5 flex flex-col gap-4 bg-[var(--color-canvas)]">
+          {messages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full gap-2 text-center">
+              <div className="w-10 h-10 rounded-xl bg-[var(--color-pastel-blue)] flex items-center justify-center">
+                <IconChat className="w-5 h-5 text-[var(--color-brand-black)]" />
+              </div>
+              <p className="text-sm font-semibold text-[var(--color-text-primary)]">Ask anything about this deck</p>
+              <p className="text-xs text-[var(--color-text-muted)] max-w-xs">
+                Questions are answered using the content from your own notes.
+              </p>
+            </div>
+          ) : (
+            messages.map((msg, i) => (
+              <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                <div
+                  className={`max-w-[80%] px-4 py-2.5 rounded-xl text-sm leading-relaxed border-2 ${
+                    msg.role === "user"
+                      ? "bg-[var(--color-brand-black)] text-white border-[var(--color-brand-black)] shadow-[2px_2px_0_0_#D4A017]"
+                      : "bg-white text-[var(--color-text-primary)] border-[var(--color-brand-black)] shadow-[3px_3px_0_0_#111]"
+                  }`}
+                >
+                  {msg.content || (msg.streaming ? (
+                    <span className="flex gap-1 items-center py-1">
+                      <span className="w-1.5 h-1.5 bg-[var(--color-brand-yellow)] rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
+                      <span className="w-1.5 h-1.5 bg-[var(--color-brand-yellow)] rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
+                      <span className="w-1.5 h-1.5 bg-[var(--color-brand-yellow)] rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
+                    </span>
+                  ) : "")}
+                </div>
+              </div>
+            ))
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        {/* Input row */}
+        <div className="flex gap-2 p-3 border-t-2 border-[var(--color-brand-black)] bg-white">
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
+            placeholder="Ask a question about this deck..."
+            disabled={sending}
+            className="flex-1 text-sm px-3 py-2 border border-[var(--color-border-dark)] rounded-lg bg-[var(--color-canvas)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-yellow)] disabled:opacity-50"
+          />
+          <button
+            onClick={sendMessage}
+            disabled={sending || !input.trim()}
+            className="btn-primary px-3 disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-[4px_4px_0_0_#111]"
+            aria-label="Send"
+          >
+            <IconSend className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function DeckPage() {
@@ -193,6 +368,7 @@ export default function DeckPage() {
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -221,7 +397,7 @@ export default function DeckPage() {
   // ── Loading ──
   if (loading) {
     return (
-      <div className="p-8 max-w-4xl">
+      <div className="p-8 w-full max-w-6xl">
         <div className="h-8 w-48 bg-[var(--color-brand-black)]/10 rounded-xl animate-pulse mb-3" />
         <div className="h-5 w-32 bg-[var(--color-brand-black)]/5 rounded-lg animate-pulse mb-8" />
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
@@ -241,7 +417,7 @@ export default function DeckPage() {
   // ── Error ──
   if (error || !deck) {
     return (
-      <div className="p-8 max-w-4xl">
+      <div className="p-8 w-full max-w-6xl">
         <div className="error-alert">
           <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="10" />
@@ -255,7 +431,7 @@ export default function DeckPage() {
   }
 
   return (
-    <div className="p-8 max-w-4xl">
+    <div className="p-8 w-full max-w-6xl">
 
       {/* Header */}
       <div className="flex items-start justify-between mb-6 gap-4 animate-fade-in">
@@ -279,12 +455,12 @@ export default function DeckPage() {
             </button>
             <button
               onClick={async () => {
-                await api.post("/sessions/start", { deck_id, force_new: true });
+                await api.post(`/sessions/${activeSession.session_id}/end`);
                 router.push(`/decks/${deck_id}/session`);
               }}
-              className="text-[10px] font-mono uppercase tracking-widest text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors"
+              className="btn-secondary text-xs"
             >
-              Start Fresh instead
+              Start Fresh
             </button>
           </div>
         ) : (
@@ -310,16 +486,21 @@ export default function DeckPage() {
 
       {/* Retention rate */}
       {stats && stats.retention_rate > 0 && (
-        <div className="mb-8 flex items-center gap-3 animate-fade-in" style={{ animationDelay: "500ms" }}>
-          <div className="flex-1 h-2 bg-[var(--color-border-subtle)] rounded-full overflow-hidden">
+        <div className="mb-8 animate-fade-in" style={{ animationDelay: "500ms" }}>
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[10px] font-mono uppercase tracking-widest text-[var(--color-text-muted)]">
+              Retention Rate
+            </span>
+            <span className="text-xs font-mono font-bold text-[var(--color-brand-black)]">
+              {stats.retention_rate}%
+            </span>
+          </div>
+          <div className="retention-bar">
             <div
-              className="h-full bg-[var(--color-brand-yellow)] rounded-full transition-all duration-500"
+              className="retention-bar-fill"
               style={{ width: `${stats.retention_rate}%` }}
             />
           </div>
-          <p className="text-xs font-mono font-bold text-[var(--color-text-muted)] shrink-0">
-            {stats.retention_rate}% retention
-          </p>
         </div>
       )}
 
@@ -338,6 +519,26 @@ export default function DeckPage() {
           deck.cards.map((card, index) => <CardItem key={card.id} card={card} index={index} />)
         )}
       </div>
+
+      {/* Chat with notes — only for saved decks */}
+      {deck.id && (
+        <div className="mt-10 mb-4">
+          <button
+            onClick={() => setChatOpen((v) => !v)}
+            className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors group"
+          >
+            <span className={`w-5 h-5 rounded-md border-2 border-current flex items-center justify-center transition-colors ${chatOpen ? "bg-[var(--color-brand-yellow)] border-[var(--color-brand-black)] text-[var(--color-brand-black)]" : ""}`}>
+              <IconChat className="w-3 h-3" />
+            </span>
+            Chat with your notes
+            <svg viewBox="0 0 24 24" fill="none" className={`w-3 h-3 transition-transform ${chatOpen ? "rotate-180" : ""}`} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+
+          {chatOpen && <ChatPanel deckId={deck.id} />}
+        </div>
+      )}
 
     </div>
   );

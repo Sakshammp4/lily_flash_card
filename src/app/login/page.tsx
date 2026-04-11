@@ -27,6 +27,20 @@ export default function LoginPage() {
     try {
       const { data } = await api.post("/auth/login", { email, password });
       login(data.access_token, data.user_id);
+
+      // Check if onboarding is complete — redirect accordingly
+      try {
+        const profile = await api.get("/auth/me", {
+          headers: { Authorization: `Bearer ${data.access_token}` },
+        });
+        if (!profile.data.onboarding_complete) {
+          router.replace("/onboarding");
+          return;
+        }
+      } catch {
+        // Profile fetch failed — proceed to dashboard anyway
+      }
+
       router.replace("/dashboard");
     } catch (err) {
       setError(getApiError(err, "Invalid email or password."));

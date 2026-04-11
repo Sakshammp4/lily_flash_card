@@ -63,7 +63,7 @@ def get_deck_with_cards(client: Client, deck_id: str, user_id: str) -> dict | No
         .maybe_single()
         .execute()
     )
-    if not deck_result.data:
+    if not (deck_result and deck_result.data):
         return None
     deck = deck_result.data
     cards_result = (

@@ -115,13 +115,14 @@ def get_weekly_report(client: Client, user_id: str) -> dict:
         .execute()
     ).data
 
-    streak_row = (
+    _streak_res = (
         client.table("user_streaks")
         .select("current_streak, total_points")
         .eq("user_id", user_id)
         .maybe_single()
         .execute()
-    ).data or {}
+    )
+    streak_row = (_streak_res.data if _streak_res else None) or {}
 
     # Return early rather than hitting the cards table for nothing
     if not reviews:

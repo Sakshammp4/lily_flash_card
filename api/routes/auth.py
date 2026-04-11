@@ -95,7 +95,7 @@ async def me(user_id: str = Depends(get_current_user)):
         .maybe_single()
         .execute()
     )
-    if not result.data:
+    if not (result and result.data):
         raise HTTPException(status_code=404, detail="Profile not found.")
     return result.data
 

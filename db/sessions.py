@@ -109,13 +109,14 @@ def update_streak_and_points(
     today = _today or date.today()
     yesterday = today - timedelta(days=1)
 
-    existing = (
+    _existing_res = (
         client.table("user_streaks")
         .select("*")
         .eq("user_id", user_id)
         .maybe_single()
         .execute()
-    ).data
+    )
+    existing = _existing_res.data if _existing_res else None
 
     if existing is None:
         new_streak = 1

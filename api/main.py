@@ -121,9 +121,17 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         f"Unhandled exception on {request.method} {request.url.path}",
         exc_info=exc,
     )
+    # CORS middleware doesn't wrap exception handler responses in all Starlette versions,
+    # so we attach the origin header manually to avoid browser CORS blocks on 500s.
+    origin = request.headers.get("origin", "")
+    headers: dict[str, str] = {}
+    if origin in {"http://localhost:3000"}:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
     return JSONResponse(
         status_code=500,
         content={"detail": "An unexpected server error occurred. The issue has been logged."},
+        headers=headers,
     )
 
 

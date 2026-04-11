@@ -44,13 +44,14 @@ async def start_session(
 
     session = sessions_db.create_session(client, user_id, body.deck_id)
 
-    streak_row = (
+    _streak_res = (
         client.table("user_streaks")
         .select("current_streak, total_points")
         .eq("user_id", user_id)
         .maybe_single()
         .execute()
-    ).data or {}
+    )
+    streak_row = (_streak_res.data if _streak_res else None) or {}
 
     logger.info(f"[{user_id[:8]}] Session {session['id'][:8]} started — {len(queue)} cards queued")
     return {
@@ -72,14 +73,15 @@ async def submit_review(
 ):
     client = get_service_client()
 
-    session_row = (
+    _session_res = (
         client.table("sessions")
         .select("deck_id, is_complete")
         .eq("id", session_id)
         .eq("user_id", user_id)
         .maybe_single()
         .execute()
-    ).data
+    )
+    session_row = _session_res.data if _session_res else None
     if session_row is None:
         raise HTTPException(status_code=404, detail="Session not found.")
     if session_row.get("is_complete"):
@@ -89,7 +91,7 @@ async def submit_review(
 
     existing_state = reviews_db.get_card_state(client, user_id, body.card_id)
     new_state      = apply_review(existing_state, body.grade)
-    reviews_db.upsert_card_state(client, user_id, body.card_id, deck_id, new_state)
+    reviews_db.upsert_card_state(client, user_id, body.card_id, new_state)
 
     points = _calc_points(body.grade, body.is_historical)
     sessions_db.record_review(

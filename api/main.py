@@ -10,7 +10,9 @@ from fastapi.responses import JSONResponse
 
 from api.logger import setup_logging
 from api.models import HealthOut
-from api.routes.upload import router
+from api.routes.auth import router as auth_router
+from api.routes.decks import router as decks_router
+from api.routes.upload import router as upload_router
 
 logger = logging.getLogger("lilyflashcard")
 
@@ -87,11 +89,13 @@ The pipeline runs entirely server-side:
 | 500  | Server misconfiguration (e.g. missing `GROQ_API_KEY`) |
 | 503  | Server at capacity or pipeline slot wait timed out — retry shortly |
 """,
-    version="2.0.0",
+    version="3.0.0",
     lifespan=lifespan,
 )
 
-app.include_router(router, tags=["Flashcards"])
+app.include_router(upload_router, tags=["Flashcards"])
+app.include_router(auth_router)
+app.include_router(decks_router)
 
 
 # ── Global unhandled-exception handler ────────────────────────────────────

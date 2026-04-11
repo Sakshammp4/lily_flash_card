@@ -6,10 +6,13 @@ import time
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 
+from api.dependencies import get_optional_user
 from api.models import DeckOut
+from db import decks as deck_db
+from db.client import get_service_client
 from pipeline.chunk import chunk_text
 from pipeline.dedupe import deduplicate
 from pipeline.generate import generate_deck
@@ -78,6 +81,7 @@ async def upload_pdf(
             examples=["Biology Chapter 5 — Cell Division"],
         ),
     ] = None,
+    user_id: str | None = Depends(get_optional_user),
 ) -> JSONResponse:
     """
     Upload a PDF and receive a complete flashcard deck as JSON.
@@ -201,6 +205,21 @@ async def upload_pdf(
             source_filename=file.filename or "upload.pdf",
             deck_title=title,
         )
+
+        # ── 6. Persist to Supabase if authenticated ────────────────────────
+        if user_id:
+            try:
+                saved = deck_db.save_deck(
+                    get_service_client(),
+                    user_id=user_id,
+                    title=deck["deck_title"],
+                    source=file.filename or "upload.pdf",
+                    cards=cards,
+                )
+                deck["deck_id"] = saved["id"]
+                logger.info(f"[{req_id}] Deck saved to Supabase: {saved['id']}")
+            except Exception as e:
+                logger.warning(f"[{req_id}] Supabase save failed (deck still returned): {e}")
 
         total_s = time.perf_counter() - t_received
         logger.info(

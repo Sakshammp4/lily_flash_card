@@ -5,6 +5,89 @@
 
 ## Change Log
 
+### [2026-04-11] — Phase 3: Supabase Integration (Auth + Persistence)
+
+**WHAT changed:** New package `db/` (`__init__.py`, `client.py`, `decks.py`), new `api/dependencies.py`, new `api/routes/auth.py`, new `api/routes/decks.py`, new `tests/test_phase3.py`. Modified `api/main.py`, `api/routes/upload.py`, `requirements.txt`, `.env`.
+
+**WHY it changed:** Phase 2 was stateless — every deck existed only in RAM for the duration of the request. Phase 3 adds user accounts (Supabase Auth) and persistent storage so users can log in, generate a deck, and retrieve it later. The `card_reviews` table is also created now to avoid a costly migration when Phase 4 (FSRS) begins.
+
+**HOW it was done:**
+
+1. **Supabase schema (applied via MCP migration `phase3_initial_schema`):**
+   - `profiles` — auto-created on signup via a `handle_new_user` trigger on `auth.users`. Fields: `id` (FK to auth.users), `email`, `class`, `stream`, `weak_areas text[]`, `created_at`, `updated_at`.
+   - `decks` — `id`, `user_id` (FK), `title`, `source` (original filename), `card_count`, `created_at`.
+   - `cards` — all 8 flashcard fields (`question`, `answer`, `difficulty`, `tags`, `example`, `analogy`, `hint`, `common_mistake`) plus `deck_id` FK and `created_at`.
+   - `card_reviews` — FSRS state per user per card: `stability`, `difficulty` (float), `due_date`, `last_review`, `reps`, `lapses`, `state` (`new`/`learning`/`review`/`relearning`). Unique constraint on `(user_id, card_id)`. Created now so Phase 4 requires no DDL migration.
+   - RLS enabled on all 4 tables. Row-level policies ensure users can only access their own data.
+   - Indexes: `idx_decks_user_id`, `idx_cards_deck_id`, `idx_reviews_user_card`, `idx_reviews_due_date`.
+
+2. **`db/client.py`** — Double-checked locking singletons (same pattern as `_get_llm()`): `get_anon_client()` (used for auth flows) and `get_service_client()` (service-role key, bypasses RLS — server-side only).
+
+3. **`db/decks.py`** — Three functions: `save_deck` (inserts deck row then bulk-inserts card rows), `get_user_decks` (returns all user decks newest-first), `get_deck_with_cards` (deck + its cards, or None if not found/not owned).
+
+4. **`api/dependencies.py`** — Two FastAPI dependencies:
+   - `get_current_user` — extracts Bearer JWT, calls `supabase.auth.get_user(token)`, returns `user_id`. Raises 401 on failure.
+   - `get_optional_user` — same but returns `None` instead of 401 when no header is present. Used on `/upload` so unauthenticated users still get a deck.
+
+5. **`api/routes/auth.py`** — Five endpoints:
+   - `POST /auth/register` — Supabase email/password signup. Returns `user_id` and `email`. 400 on duplicate email.
+   - `POST /auth/login` — Returns `access_token` (Bearer JWT), `token_type`, `user_id`. 401 on bad credentials.
+   - `POST /auth/logout` — Invalidates session. Requires valid token.
+   - `GET /auth/me` — Returns user's profile row from `profiles` table.
+   - `PATCH /auth/me` — Updates `class`, `stream`, and/or `weak_areas`. 400 if no fields provided.
+
+6. **`api/routes/decks.py`** — Two authenticated endpoints:
+   - `GET /decks` — Lists all decks for the authenticated user (summary, no cards).
+   - `GET /decks/{deck_id}` — Returns full deck with all cards. 404 if not found or not owned.
+
+7. **`api/routes/upload.py` — Persistence wiring:**
+   - Added `user_id: str | None = Depends(get_optional_user)` parameter.
+   - After deduplication, if `user_id` is set: calls `deck_db.save_deck(...)` and injects `deck_id` into the response.
+   - If Supabase save fails (network error, outage): logs a WARNING and returns the deck anyway — no 500 to client.
+   - Unauthenticated uploads: pipeline unchanged, no `deck_id` in response, `save_deck` never called.
+
+8. **`api/main.py`** — Registered `auth_router` and `decks_router`. Bumped version to `3.0.0`.
+
+9. **`.env` fix** — `SUPABASE_URL` was incorrectly set to the dashboard URL. Corrected to `https://fgojvflgujoejuuuykzj.supabase.co`.
+
+10. **`requirements.txt`** — Added `supabase>=2.0` and `email-validator>=2.0`.
+
+11. **`tests/test_phase3.py`** — 25 tests covering:
+    - Auth: register (success, duplicate email, invalid email), login (success, wrong password, missing body), logout, GET /me (authenticated, no token, invalid token), PATCH /me (success, no fields)
+    - Decks: list (success, empty, no token, invalid token), get by ID (found, not found, wrong user)
+    - Upload persistence: authenticated saves deck_id in response, unauthenticated skips save, Supabase outage returns deck without deck_id, save called with correct user_id
+    - Concurrency stress: 20 simultaneous authenticated uploads all succeed + save_deck called 20 times + semaphore ceiling respected, mixed auth (10 authed + 10 anon simultaneously), Supabase failure under concurrent load (all return 200)
+
+**Side effects / Warnings:**
+- `get_service_client()` uses the service-role key which bypasses RLS. This is intentional — the server enforces `user_id` filtering in queries. Never expose the service-role key client to client-side code.
+- `supabase_auth.errors.AuthApiError` is the correct import path. `gotrue.errors` is deprecated as of `supabase>=2.0`.
+- `maybe_single()` is used instead of `single()` for deck lookups so a missing row returns `None` rather than raising an exception.
+- The `card_reviews` table is created now but has no API endpoints yet — those are Phase 4.
+- Async tests require `pytest-asyncio` with `asyncio_mode = strict`. Add `asyncio_mode = "auto"` to `pytest.ini` or mark tests with `@pytest.mark.asyncio`.
+
+---
+
+**Bugs found and fixed during this session:**
+
+| # | Bug | Root Cause | Fix |
+|---|-----|------------|-----|
+| 1 | `ModuleNotFoundError: No module named 'gotrue'` | `gotrue` package is deprecated and not bundled with `supabase>=2.0` | Changed import to `from supabase_auth.errors import AuthApiError` |
+| 2 | `SUPABASE_URL` pointed to dashboard URL | `.env` contained `https://supabase.com/dashboard/project/...` | Corrected to `https://fgojvflgujoejuuuykzj.supabase.co` |
+
+**Test results:**
+- Phase 3 tests: 25/25 passing
+- Full suite (pipeline + API + Phase 3): 46/46 passing
+
+**New dependencies added:**
+
+| Library | Version | Reason |
+|---------|---------|--------|
+| `supabase` | >=2.0 | Supabase Python client (auth + DB) |
+| `email-validator` | >=2.0 | Required by Pydantic `EmailStr` in auth models |
+| `pytest-asyncio` | latest | Required to run `@pytest.mark.asyncio` tests |
+
+---
+
 ### [2026-04-10] — Phase 2 Session 2: Concurrency, Resilience, Structured Logging, and Documentation
 
 **WHAT changed:** `api/main.py`, `api/routes/upload.py`, `pipeline/generate.py`, `requirements.txt`, new file `api/logger.py`, new file `tests/stress_test.py`
@@ -240,6 +323,9 @@ Files added: `pipeline/ingest.py`, `pipeline/chunk.py`, `pipeline/generate.py`, 
 | `uvicorn` | >=0.29 | 2026-04-10 | ASGI server to run the FastAPI app |
 | `httpx` | >=0.27 | 2026-04-10 | Async HTTP client used in tests via `TestClient` and `ASGITransport` |
 | `tenacity` | >=8.2 | 2026-04-10 | Retry logic with exponential back-off for transient Groq API failures |
+| `supabase` | >=2.0 | 2026-04-11 | Supabase Python client (auth + DB) |
+| `email-validator` | >=2.0 | 2026-04-11 | Required by Pydantic `EmailStr` in auth route models |
+| `pytest-asyncio` | latest | 2026-04-11 | Required to run `@pytest.mark.asyncio` tests in `test_phase3.py` |
 
 ---
 
@@ -263,34 +349,39 @@ Files added: `pipeline/ingest.py`, `pipeline/chunk.py`, `pipeline/generate.py`, 
 
 ## Current Status
 
-**Last updated:** 2026-04-10
+**Last updated:** 2026-04-11
 
-**State:** Phase 2 is complete and production-hardened.
-- PDF ingestion with handwritten-PDF guard: working
-- Text chunking: working
-- LLM flashcard generation (Groq, via LangChain): working
-- JSON deck output with metadata envelope: working
-- CLI entry point (`run_pipeline.py`): working
-- Near-duplicate deduplication (`pipeline/dedupe.py`, 0.85 SequenceMatcher threshold): working
-- FastAPI POST /upload (bytes in, deck JSON out, nothing written to disk): working
-- FastAPI GET /health (live semaphore slot count): working
-- Bounded concurrency: 10 simultaneous LLM pipelines, 50 max in-flight, 30 s queue timeout: working
-- Back-pressure gate: immediate 503 when pending >= 50: working
-- Tenacity retry on transient Groq failures (3x, exponential back-off): working
-- Thread-safe LLM singleton (double-checked locking): working
-- Structured per-request logging with UUID prefix: working
-- Global unhandled exception handler (traceback logged server-side, clean 500 to client): working
-- Full OpenAPI docs at /docs: working
-- Unit + integration tests: 21/21 passing (no real API key or PDF required)
-- Stress test: 50 concurrent requests, 0 errors, peak concurrency exactly 10: passing
+**State:** Phase 3 is complete.
 
-**Next steps (Phase 3 — not yet started):**
-- `StreamingResponse` for large PDFs so cards appear as they are generated
-- Persistent deck storage (database or object store) with a GET /deck/{id} endpoint
-- OCR fallback for handwritten/scanned PDFs (vision LLM or Tesseract)
-- Authentication / rate limiting per-user rather than global semaphore
-- `grade`, `stream`, `weak_areas` personalization endpoints (Phase 6 per original plan)
+Working features (cumulative):
+- PDF ingestion with handwritten-PDF guard
+- Text chunking
+- LLM flashcard generation (Groq, via LangChain)
+- JSON deck output with metadata envelope
+- CLI entry point (`run_pipeline.py`)
+- Near-duplicate deduplication (0.85 SequenceMatcher threshold)
+- FastAPI POST /upload (bytes in, deck JSON out, nothing written to disk)
+- FastAPI GET /health
+- Bounded concurrency (10 pipelines, 50 max in-flight, 30s queue timeout)
+- Tenacity retry on Groq failures (3x, exponential back-off)
+- Thread-safe LLM singleton (double-checked locking)
+- Structured per-request logging with UUID prefix
+- Global exception handler (traceback logged server-side, clean 500 to client)
+- Full OpenAPI docs at /docs
+- **Supabase schema: `profiles`, `decks`, `cards`, `card_reviews` — all with RLS**
+- **Auth: POST /auth/register, POST /auth/login, POST /auth/logout, GET /auth/me, PATCH /auth/me**
+- **Deck persistence: POST /upload saves to Supabase when authenticated; gracefully skips on outage**
+- **Deck retrieval: GET /decks, GET /decks/{deck_id}**
+- Unit + integration tests: **46/46 passing**
 
-**Deferred (not Phase 2):**
-- OCR for handwritten/scanned PDFs → Phase 6 (vision LLM fallback)
-- `grade`, `stream`, `weak_areas` personalization → Phase 6 (user profiling + personalized prompts)
+**Next steps (Phase 4 — FSRS Spaced Repetition):**
+- Integrate `py-fsrs` library
+- Add card rating endpoints (Again / Hard / Good / Easy)
+- Schedule next review date per card per user
+- GET /decks/{deck_id}/due — cards due for review today
+- Update `card_reviews` table on each rating
+
+**Deferred:**
+- OCR for handwritten/scanned PDFs → Phase 6
+- `grade`, `stream`, `weak_areas` personalization → Phase 6
+- StreamingResponse for large PDFs → Phase 3+ (deprioritized)

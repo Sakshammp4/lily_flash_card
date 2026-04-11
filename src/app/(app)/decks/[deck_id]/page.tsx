@@ -190,6 +190,14 @@ function IconChat({ className }: { className?: string }) {
   );
 }
 
+function IconChevronDown({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="6 9 12 15 18 9" />
+    </svg>
+  );
+}
+
 function IconSend({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -297,13 +305,15 @@ interface ChatMessage {
 // ── Chat panel ────────────────────────────────────────────────────────────────
 
 function ChatPanel({ deckId }: { deckId: string }) {
+  const [open, setOpen] = useState(true);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const msgsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = msgsRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
   async function sendMessage() {
@@ -375,16 +385,37 @@ function ChatPanel({ deckId }: { deckId: string }) {
   }
 
   return (
-    <div className="mb-6 animate-fade-in-up" style={{ animationDelay: "100ms" }}>
-      {/* Header */}
-      <div className="flex items-center gap-2 mb-3">
-        <IconChat className="w-4 h-4 text-[var(--color-brand-yellow)]" />
-        <p className="section-label mb-0">Chat with your notes</p>
-      </div>
+    <div className="animate-fade-in-up" style={{ animationDelay: "100ms" }}>
+      {/* Header — click anywhere to toggle */}
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className={`flex items-center gap-3 w-full px-4 py-3 rounded-xl border-2 border-[var(--color-brand-black)] group transition-all
+          ${open
+            ? "bg-[var(--color-brand-yellow)] shadow-[4px_4px_0_0_#111] mb-0 rounded-b-none border-b-0"
+            : "bg-white shadow-[4px_4px_0_0_#111] mb-6 hover:bg-[var(--color-brand-yellow)]/10"
+          }`}
+      >
+        <IconChat className={`w-4 h-4 shrink-0 ${open ? "text-[var(--color-brand-black)]" : "text-[var(--color-brand-yellow)]"}`} />
+        <span className={`text-xs font-black uppercase tracking-widest flex-1 text-left ${open ? "text-[var(--color-brand-black)]" : "text-[var(--color-text-primary)]"}`}>
+          Chat with your notes
+        </span>
+        <span className={`text-[10px] font-mono uppercase tracking-widest mr-1 transition-colors ${open ? "text-[var(--color-brand-black)]/60" : "text-[var(--color-text-muted)]"}`}>
+          {open ? "hide" : "show"}
+        </span>
+        <IconChevronDown
+          className={`w-4 h-4 shrink-0 transition-transform duration-300 ${open ? "rotate-0 text-[var(--color-brand-black)]" : "-rotate-90 text-[var(--color-text-muted)]"}`}
+        />
+      </button>
 
-      {/* Message thread */}
-      <div className="card p-0 overflow-hidden">
-        <div className="h-80 overflow-y-auto p-5 flex flex-col gap-4 bg-[var(--color-canvas)]">
+      {/* Animated body */}
+      <div
+        className="overflow-hidden transition-all duration-300 ease-in-out"
+        style={{ maxHeight: open ? "600px" : "0px" }}
+      >
+
+      {/* Message thread — top corners flat to merge with header */}
+      <div className="card p-0 overflow-hidden rounded-t-none mb-6">
+        <div ref={msgsRef} className="h-80 overflow-y-auto p-5 flex flex-col gap-4 bg-[var(--color-canvas)]">
           {messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full gap-2 text-center">
               <div className="w-10 h-10 rounded-xl bg-[var(--color-pastel-blue)] flex items-center justify-center">
@@ -420,7 +451,6 @@ function ChatPanel({ deckId }: { deckId: string }) {
               </div>
             ))
           )}
-          <div ref={bottomRef} />
         </div>
 
         {/* Input row */}
@@ -444,6 +474,7 @@ function ChatPanel({ deckId }: { deckId: string }) {
           </button>
         </div>
       </div>
+      </div>{/* end animated body */}
     </div>
   );
 }
@@ -459,6 +490,11 @@ export default function DeckPage() {
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  // Scroll the main container (overflow-y-auto) to top whenever deck changes
+  useEffect(() => {
+    document.querySelector("main")?.scrollTo(0, 0);
+  }, [deck_id]);
 
   useEffect(() => {
     const controller = new AbortController();

@@ -38,11 +38,28 @@ async def start_session(
     if deck is None:
         raise HTTPException(status_code=404, detail="Deck not found.")
 
-    fsrs_states = reviews_db.get_deck_states(client, user_id, body.deck_id)
-    recent_ids  = sessions_db.get_recent_reviewed_card_ids(client, user_id, body.deck_id, n=3)
-    queue       = build_session_queue(deck["cards"], fsrs_states, recent_ids)
-
-    session = sessions_db.create_session(client, user_id, body.deck_id)
+    # Resume an existing incomplete session rather than starting a duplicate
+    active = sessions_db.get_active_session(client, user_id, body.deck_id)
+    if active:
+        already_reviewed = set(
+            sessions_db.get_reviewed_card_ids_in_session(client, active["id"])
+        )
+        fsrs_states  = reviews_db.get_deck_states(client, user_id, body.deck_id)
+        recent_ids   = sessions_db.get_recent_reviewed_card_ids(client, user_id, body.deck_id, n=3)
+        full_queue   = build_session_queue(deck["cards"], fsrs_states, recent_ids)
+        # Filter out cards already reviewed in this session
+        queue        = [c for c in full_queue if c["id"] not in already_reviewed]
+        session_id   = active["id"]
+        is_resumed   = True
+        logger.info(f"[{user_id[:8]}] Resumed session {session_id[:8]} — {len(queue)} cards remaining")
+    else:
+        fsrs_states  = reviews_db.get_deck_states(client, user_id, body.deck_id)
+        recent_ids   = sessions_db.get_recent_reviewed_card_ids(client, user_id, body.deck_id, n=3)
+        queue        = build_session_queue(deck["cards"], fsrs_states, recent_ids)
+        session      = sessions_db.create_session(client, user_id, body.deck_id)
+        session_id   = session["id"]
+        is_resumed   = False
+        logger.info(f"[{user_id[:8]}] Session {session_id[:8]} started — {len(queue)} cards queued")
 
     _streak_res = (
         client.table("user_streaks")
@@ -53,12 +70,12 @@ async def start_session(
     )
     streak_row = (_streak_res.data if _streak_res else None) or {}
 
-    logger.info(f"[{user_id[:8]}] Session {session['id'][:8]} started — {len(queue)} cards queued")
     return {
-        "session_id":   session["id"],
+        "session_id":   session_id,
         "queue":        queue,
         "streak":       streak_row.get("current_streak", 0),
         "total_points": streak_row.get("total_points", 0),
+        "is_resumed":   is_resumed,
     }
 
 

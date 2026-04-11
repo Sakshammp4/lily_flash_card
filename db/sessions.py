@@ -3,6 +3,32 @@ from datetime import date, datetime, timedelta, timezone
 from supabase import Client
 
 
+def get_active_session(client: Client, user_id: str, deck_id: str) -> dict | None:
+    """Return the most recent incomplete session for this user+deck, or None."""
+    result = (
+        client.table("sessions")
+        .select("id, started_at")
+        .eq("user_id", user_id)
+        .eq("deck_id", deck_id)
+        .eq("is_complete", False)
+        .order("started_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
+def get_reviewed_card_ids_in_session(client: Client, session_id: str) -> list[str]:
+    """Return card IDs already reviewed in a given session."""
+    result = (
+        client.table("session_reviews")
+        .select("card_id")
+        .eq("session_id", session_id)
+        .execute()
+    )
+    return [r["card_id"] for r in result.data]
+
+
 def create_session(client: Client, user_id: str, deck_id: str) -> dict:
     result = (
         client.table("sessions")

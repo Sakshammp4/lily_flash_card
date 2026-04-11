@@ -158,8 +158,10 @@ def get_weekly_report(client: Client, user_id: str) -> dict:
     # Require a minimum sample size so a single wrong answer doesn't label a topic "weakest"
     qualified = {t: s for t, s in tag_stats.items() if s["total"] >= _MIN_TAG_REVIEWS}
     sorted_tags = sorted(qualified, key=lambda t: qualified[t]["correct"] / qualified[t]["total"])
-    weakest   = sorted_tags[:3]
-    strongest = sorted_tags[-3:][::-1]
+    # Split strictly: weakest = bottom half, strongest = top half — never overlap
+    mid       = len(sorted_tags) // 2
+    weakest   = sorted_tags[:min(3, mid)]
+    strongest = sorted_tags[max(mid, len(sorted_tags) - 3):][::-1]
 
     daily: dict[str, int] = defaultdict(int)
     for r in reviews:

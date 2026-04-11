@@ -17,6 +17,7 @@ logger = logging.getLogger("lilyflashcard.sessions")
 
 class StartSessionRequest(BaseModel):
     deck_id: str
+    force_new: bool = False
 
 
 class ReviewRequest(BaseModel):
@@ -25,6 +26,19 @@ class ReviewRequest(BaseModel):
     # Frontend knows which cards are historical from the session start response.
     # In production this should be verified server-side against the session queue.
     is_historical: bool = Field(default=False)
+
+
+@router.get("/active/{deck_id}", summary="Check whether an incomplete session exists for this deck")
+async def get_active_session(
+    deck_id: str,
+    user_id: str = Depends(get_current_user),
+):
+    client = get_service_client()
+    active = sessions_db.get_active_session(client, user_id, deck_id)
+    if active:
+        already_reviewed = sessions_db.get_reviewed_card_ids_in_session(client, active["id"])
+        return {"has_active": True, "session_id": active["id"], "cards_done": len(already_reviewed)}
+    return {"has_active": False, "session_id": None, "cards_done": 0}
 
 
 @router.post("/start", summary="Start a study session — returns ordered card queue")
@@ -37,6 +51,12 @@ async def start_session(
     deck = get_deck_with_cards(client, body.deck_id, user_id)
     if deck is None:
         raise HTTPException(status_code=404, detail="Deck not found.")
+
+    # If force_new, end any active session first so we start clean
+    if body.force_new:
+        existing = sessions_db.get_active_session(client, user_id, body.deck_id)
+        if existing:
+            sessions_db.end_session(client, existing["id"], user_id)
 
     # Resume an existing incomplete session rather than starting a duplicate
     active = sessions_db.get_active_session(client, user_id, body.deck_id)

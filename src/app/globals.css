@@ -1,26 +1,95 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Cuemath brand colors */
+  --color-canvas:        #F5F0E8;
+  --color-brand-yellow:  #D4A017;
+  --color-brand-black:   #111111;
+  --color-brand-navy:    #0F172A;
+  --color-brand-white:   #FFFFFF;
+
+  /* Grid line color */
+  --color-grid:          #D6D0C4;
+
+  /* Pastel section colors */
+  --color-pastel-blue:   #BFE3F5;
+  --color-pastel-peach:  #F5D5B0;
+  --color-pastel-pink:   #F0C0D8;
+
+  /* Accent colors */
+  --color-accent-orange: #F97316;
+  --color-accent-green:  #10B981;
+  --color-accent-purple: #7C3AED;
+  --color-accent-teal:   #14B8A6;
+  --color-accent-red:    #EF4444;
+  --color-accent-blue:   #3B82F6;
+
+  /* Text */
+  --color-text-primary:  #111111;
+  --color-text-muted:    #6B7280;
+  --color-text-subtle:   #9CA3AF;
+
+  /* Border */
+  --color-border-dark:   #111111;
+  --color-border-subtle: #E5E7EB;
+
+  /* Fonts */
+  --font-sans: "Inter", "Poppins", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Fira Code", monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  --background: var(--color-canvas);
+  --foreground: var(--color-text-primary);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+}
+
+/* Mathematical grid background — used as page texture */
+.grid-bg {
+  background-image:
+    linear-gradient(var(--color-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Card styles */
+.card {
+  background: var(--color-brand-white);
+  border: 1px solid var(--color-border-dark);
+  border-radius: 8px;
+}
+
+.card-hover {
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+.card-hover:hover {
+  border-left: 3px solid var(--color-brand-yellow);
+  transform: translateY(-1px);
+}
+
+/* CTA button */
+.btn-primary {
+  background: var(--color-brand-yellow);
+  color: var(--color-brand-black);
+  font-weight: 700;
+  border-radius: 50px;
+  padding: 0.625rem 1.5rem;
+  transition: opacity 150ms ease;
+}
+.btn-primary:hover {
+  opacity: 0.88;
+}
+
+/* Pill button secondary */
+.btn-secondary {
+  background: var(--color-brand-black);
+  color: var(--color-brand-white);
+  font-weight: 700;
+  border-radius: 50px;
+  padding: 0.625rem 1.5rem;
 }

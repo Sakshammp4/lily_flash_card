@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import api from "@/lib/api";
@@ -95,42 +95,55 @@ function DeckRow({
   onDeleted: (id: string) => void;
 }) {
   const router = useRouter();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
 
-  // Close menu when clicking outside
-  useEffect(() => {
-    if (!menuOpen) return;
-    function handleClick(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-        setConfirming(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [menuOpen]);
-
-  async function handleDelete() {
+  async function handleDelete(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
     setDeleting(true);
     try {
       await api.delete(`/decks/${deck.id}`);
       onDeleted(deck.id);
-      // If currently viewing the deleted deck, go to dashboard
       if (window.location.pathname.startsWith(`/decks/${deck.id}`)) {
         router.replace("/dashboard");
       }
     } catch {
-      // Silently fail — deck list will still refresh
+      // non-fatal
     } finally {
       setDeleting(false);
-      setMenuOpen(false);
       setConfirming(false);
     }
   }
 
+  // ── Confirm state: replaces the row with an inline prompt ────────────────
+  if (confirming) {
+    return (
+      <div className="mb-1 rounded-xl border-2 border-red-400 bg-red-50 px-3 py-2.5 animate-fade-in">
+        <p className="text-[10px] font-bold uppercase tracking-widest text-red-500 mb-1.5">Delete deck?</p>
+        <p className="text-[11px] text-[var(--color-text-muted)] leading-snug mb-2.5">
+          Removes all cards and chat history permanently.
+        </p>
+        <div className="flex gap-2">
+          <button
+            onClick={handleDelete}
+            disabled={deleting}
+            className="flex-1 bg-red-600 text-white text-[11px] font-bold py-1.5 rounded-lg border-2 border-red-700 shadow-[2px_2px_0_0_#991b1b] disabled:opacity-60 transition-colors hover:bg-red-700"
+          >
+            {deleting ? "Deleting…" : "Delete"}
+          </button>
+          <button
+            onClick={(e) => { e.preventDefault(); setConfirming(false); }}
+            className="flex-1 bg-white text-[11px] font-bold py-1.5 rounded-lg border-2 border-[var(--color-border-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-brand-black)] transition-colors"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Normal state ─────────────────────────────────────────────────────────
   return (
     <div className="relative group mb-1">
       <Link
@@ -154,57 +167,19 @@ function DeckRow({
         </span>
       </Link>
 
-      {/* 3-dot trigger — always visible on active, hover on others */}
-      <div className="absolute right-1.5 top-1/2 -translate-y-1/2" ref={menuRef}>
-        <button
-          onClick={(e) => { e.preventDefault(); setMenuOpen((v) => !v); setConfirming(false); }}
-          className={`p-1 rounded-lg transition-all ${
-            menuOpen
-              ? "bg-[var(--color-brand-black)] text-white"
-              : "text-[var(--color-text-muted)] opacity-0 group-hover:opacity-100 hover:bg-[var(--color-brand-black)]/10 hover:text-[var(--color-brand-black)]"
-          } ${isActive ? "opacity-100" : ""}`}
-          aria-label="Deck options"
-        >
-          <IconDots className="w-3.5 h-3.5" />
-        </button>
-
-        {/* Dropdown */}
-        {menuOpen && (
-          <div className="absolute right-0 top-full mt-1 w-44 bg-white border-2 border-[var(--color-brand-black)] rounded-xl shadow-[4px_4px_0_0_#111] z-50 overflow-hidden animate-scale-in">
-            {!confirming ? (
-              <button
-                onClick={() => setConfirming(true)}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors"
-              >
-                <IconTrash className="w-3.5 h-3.5 shrink-0" />
-                Delete deck
-              </button>
-            ) : (
-              <div className="p-3 flex flex-col gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)]">Are you sure?</p>
-                <p className="text-xs text-[var(--color-text-primary)] leading-snug">
-                  This deletes the deck, all cards, and chat history permanently.
-                </p>
-                <div className="flex gap-2 mt-1">
-                  <button
-                    onClick={handleDelete}
-                    disabled={deleting}
-                    className="flex-1 bg-red-600 text-white text-xs font-bold py-1.5 rounded-lg border-2 border-red-700 shadow-[2px_2px_0_0_#991b1b] disabled:opacity-60 hover:bg-red-700 transition-colors"
-                  >
-                    {deleting ? "Deleting…" : "Delete"}
-                  </button>
-                  <button
-                    onClick={() => { setConfirming(false); setMenuOpen(false); }}
-                    className="flex-1 bg-white text-xs font-bold py-1.5 rounded-lg border-2 border-[var(--color-border-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-brand-black)] transition-colors"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      {/* 3-dot button — no dropdown, just flips the row into confirm state */}
+      <button
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setConfirming(true); }}
+        className={`absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-lg transition-all
+          text-[var(--color-text-muted)]
+          opacity-0 group-hover:opacity-100
+          hover:bg-[var(--color-brand-black)]/10 hover:text-[var(--color-brand-black)]
+          ${isActive ? "opacity-100" : ""}
+        `}
+        aria-label="Deck options"
+      >
+        <IconDots className="w-3.5 h-3.5" />
+      </button>
     </div>
   );
 }

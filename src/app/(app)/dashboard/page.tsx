@@ -5,6 +5,108 @@ import { useRouter } from "next/navigation";
 import api from "@/lib/api";
 import Spinner from "@/components/Spinner";
 
+// ── Animated Number Component ───────────────────────────────────────────────
+
+function AnimatedNumber({ value, suffix = "" }: { value: number; suffix?: string }) {
+  const [displayValue, setDisplayValue] = useState(0);
+  const [hasAnimated, setHasAnimated] = useState(false);
+  
+  useEffect(() => {
+    if (!hasAnimated && value > 0) {
+      const duration = 800;
+      const steps = 30;
+      const stepDuration = duration / steps;
+      const increment = value / steps;
+      let current = 0;
+      
+      const timer = setInterval(() => {
+        current += increment;
+        if (current >= value) {
+          setDisplayValue(value);
+          clearInterval(timer);
+        } else {
+          setDisplayValue(Math.floor(current));
+        }
+      }, stepDuration);
+      
+      setHasAnimated(true);
+      return () => clearInterval(timer);
+    } else if (value === 0) {
+      setDisplayValue(0);
+    }
+  }, [value, hasAnimated]);
+  
+  return <span>{displayValue}{suffix}</span>;
+}
+
+// ── Geometric Icons ──────────────────────────────────────────────────────────
+
+function IconFlame({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5">
+      <path d="M12 3C8 6 6 9 6 12C6 15 8 18 12 21C16 18 18 15 18 12C18 9 16 6 12 3Z" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M12 8C10 10 9 11.5 9 13C9 14.5 10 16 12 18C14 16 15 14.5 15 13C15 11.5 14 10 12 8Z" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+function IconStar({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5">
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+function IconChart({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5">
+      <rect x="3" y="3" width="18" height="18" rx="2" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M8 17V12" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M12 17V8" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M16 17V14" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+function IconStack({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5">
+      <rect x="4" y="6" width="16" height="4" rx="1" strokeLinecap="round" strokeLinejoin="round"/>
+      <rect x="4" y="12" width="16" height="4" rx="1" strokeLinecap="round" strokeLinejoin="round"/>
+      <rect x="6" y="18" width="12" height="2" rx="1" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+function IconHand({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5">
+      <path d="M18 11V6C18 5 17 4 16 4C15 4 14 5 14 6V11" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M14 10V4C14 3 13 2 12 2C11 2 10 3 10 4V10" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M10 10.5V8C10 7 9 6 8 6C7 6 6 7 6 8V14" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M20 12C20 11 19 10 18 10H16L14 11H10L8 10H6C4 10 3 12 3 14C3 17 5 20 8 22H16C19 20 21 17 21 14C21 13 20.5 12.5 20 12Z" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+function IconCheck({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2">
+      <polyline points="20 6 9 17 4 12" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+function IconWave({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5">
+      <path d="M2 12C4 10 6 10 8 12C10 14 12 14 14 12C16 10 18 10 20 12C22 14 22 14 22 14" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M2 16C4 14 6 14 8 16C10 18 12 18 14 16C16 14 18 14 20 16C22 18 22 18 22 18" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface DailyReview {
@@ -44,21 +146,31 @@ interface DueDeck {
 function StatCard({
   label,
   value,
+  rawValue,
   bg,
-  icon,
+  icon: Icon,
+  iconColor,
+  delay,
+  suffix = "",
 }: {
   label: string;
   value: string | number;
+  rawValue: number;
   bg: string;
-  icon: string;
+  icon: React.ComponentType<{ className?: string }>;
+  iconColor: string;
+  delay: number;
+  suffix?: string;
 }) {
   return (
-    <div className={`rounded-xl px-5 py-5 border border-[var(--color-border-subtle)] ${bg}`}>
-      <p className="text-2xl mb-1 select-none">{icon}</p>
-      <p className="text-3xl font-black font-mono text-[var(--color-text-primary)]">{value}</p>
-      <p className="text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)] mt-1">
-        {label}
+    <div className={`stat-card ${bg} animate-fade-in-up`} style={{ animationDelay: `${delay}ms` }}>
+      <div className={`stat-icon ${iconColor}`}>
+        <Icon className="w-5 h-5" />
+      </div>
+      <p className="stat-value">
+        <AnimatedNumber value={rawValue} suffix={suffix} />
       </p>
+      <p className="stat-label">{label}</p>
     </div>
   );
 }
@@ -85,24 +197,28 @@ function BarChart({ data }: { data: DailyReview[] }) {
   }
 
   return (
-    <div className="flex items-end gap-2 h-28 w-full">
+    <div className="flex items-end gap-3 h-32 w-full">
       {days.map(({ date, count }) => {
         const pct = Math.round((count / max) * 100);
         const label = new Date(date + "T00:00:00").toLocaleDateString("en", {
           weekday: "short",
         });
+        const isToday = date === new Date().toISOString().slice(0, 10);
         return (
-          <div key={date} className="flex flex-col items-center gap-1 flex-1">
-            <span className="text-[10px] font-mono text-[var(--color-text-muted)]">
+          <div key={date} className="flex flex-col items-center gap-2 flex-1">
+            <span className={`text-[10px] font-mono ${count > 0 ? 'text-[var(--color-text-primary)] font-bold' : 'text-[var(--color-text-muted)]'}`}>
               {count > 0 ? count : ""}
             </span>
-            <div className="w-full flex items-end" style={{ height: "72px" }}>
+            <div className="w-full flex items-end" style={{ height: "80px" }}>
               <div
-                className="w-full rounded-t-sm bg-[var(--color-brand-yellow)] transition-all"
-                style={{ height: `${Math.max(pct, count > 0 ? 4 : 0)}%` }}
+                className={`w-full rounded-t-md animate-bar-grow ${isToday ? 'bg-[var(--color-brand-black)]' : 'bg-[var(--color-brand-yellow)]'}`}
+                style={{ 
+                  height: `${Math.max(pct, count > 0 ? 6 : 0)}%`,
+                  animationDelay: `${300 + (6 - days.indexOf({date, count} as DailyReview)) * 50}ms`
+                }}
               />
             </div>
-            <span className="text-[10px] font-mono text-[var(--color-text-muted)]">
+            <span className={`text-[10px] font-mono ${isToday ? 'text-[var(--color-brand-black)] font-bold' : 'text-[var(--color-text-muted)]'}`}>
               {label}
             </span>
           </div>
@@ -126,16 +242,13 @@ function TopicTags({
   }
   const style =
     variant === "weak"
-      ? "bg-red-50 text-red-700 border border-red-200"
-      : "bg-green-50 text-green-700 border border-green-200";
+      ? "topic-tag-weak"
+      : "topic-tag-strong";
 
   return (
     <div className="flex flex-wrap gap-2">
       {topics.map((t) => (
-        <span
-          key={t}
-          className={`text-xs font-bold px-3 py-1 rounded-full ${style}`}
-        >
+        <span key={t} className={`topic-tag ${style}`}>
           {t}
         </span>
       ))}
@@ -210,16 +323,19 @@ export default function DashboardPage() {
   // ── Loading ──
   if (loading) {
     return (
-      <div className="p-8">
-        <div className="h-8 w-40 bg-white/60 rounded-lg animate-pulse mb-8" />
-        <div className="grid grid-cols-4 gap-4 mb-8">
+      <div className="dashboard-container">
+        <div className="dashboard-header">
+          <div className="skeleton-label" />
+          <div className="skeleton-title" />
+        </div>
+        <div className="stats-grid">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 rounded-xl bg-white/60 animate-pulse" />
+            <div key={i} className="skeleton-card" />
           ))}
         </div>
-        <div className="grid grid-cols-2 gap-6">
-          <div className="h-48 rounded-xl bg-white/60 animate-pulse" />
-          <div className="h-48 rounded-xl bg-white/60 animate-pulse" />
+        <div className="dashboard-grid">
+          <div className="skeleton-large" />
+          <div className="skeleton-large" />
         </div>
       </div>
     );
@@ -233,68 +349,91 @@ export default function DashboardPage() {
   })();
 
   return (
-    <div className="p-8 max-w-5xl">
+    <div className="dashboard-container animate-fade-in">
 
       {/* Header */}
-      <p className="text-[10px] font-mono uppercase tracking-widest text-[var(--color-text-muted)] mb-1">
-        Overview
-      </p>
-      <h1 className="text-3xl font-bold text-[var(--color-text-primary)] mb-8">
-        {greeting} 👋
-      </h1>
+      <div className="dashboard-header animate-slide-in">
+        <p className="section-label">Overview</p>
+        <h1 className="greeting">
+          {greeting}
+          <IconHand className="greeting-icon" />
+        </h1>
+      </div>
 
       {/* Stat cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
+      <div className="stats-grid">
         <StatCard
-          icon="🔥"
+          icon={IconFlame}
           label="Day Streak"
           value={report?.current_streak ?? 0}
-          bg="bg-[var(--color-pastel-peach)]"
+          rawValue={report?.current_streak ?? 0}
+          bg="stat-peach"
+          iconColor="icon-amber"
+          delay={100}
         />
         <StatCard
-          icon="⭐"
+          icon={IconStar}
           label="Total Points"
           value={report?.total_points ?? 0}
-          bg="bg-white"
+          rawValue={report?.total_points ?? 0}
+          bg="stat-white"
+          iconColor="icon-yellow"
+          delay={200}
         />
         <StatCard
-          icon="📊"
+          icon={IconChart}
           label="Retention"
           value={report ? `${report.retention_pct}%` : "—"}
-          bg="bg-[var(--color-pastel-blue)]"
+          rawValue={report?.retention_pct ?? 0}
+          bg="stat-blue"
+          iconColor="icon-blue"
+          delay={300}
+          suffix="%"
         />
         <StatCard
-          icon="📚"
+          icon={IconStack}
           label="Cards This Week"
           value={report?.cards_reviewed ?? 0}
-          bg="bg-[var(--color-pastel-pink)]"
+          rawValue={report?.cards_reviewed ?? 0}
+          bg="stat-pink"
+          iconColor="icon-rose"
+          delay={400}
         />
       </div>
 
       {/* Chart + Topics row */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+      <div className="dashboard-grid">
 
         {/* Bar chart */}
-        <div className="card p-6">
-          <p className="text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-4">
-            Daily Reviews — Last 7 Days
-          </p>
+        <div className="dash-card animate-fade-in-up delay-300">
+          <div className="card-header">
+            <IconWave className="card-header-icon" />
+            <p className="card-title">Daily Reviews — Last 7 Days</p>
+          </div>
           <BarChart data={report?.daily_reviews ?? []} />
         </div>
 
         {/* Topics */}
-        <div className="card p-6 flex flex-col gap-5">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-2">
-              Weakest Topics
-            </p>
+        <div className="dash-card animate-fade-in-up delay-400">
+          <div className="topics-section">
+            <div className="topics-header">
+              <svg viewBox="0 0 24 24" fill="none" className="topics-icon weak" stroke="currentColor" strokeWidth="1.5">
+                <polygon points="12 2 15.5 8.5 22 9.5 17 14.5 18.5 21 12 17.5 5.5 21 7 14.5 2 9.5 8.5 8.5 12 2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+              <p className="card-title">Weakest Topics</p>
+            </div>
             <TopicTags topics={report?.weakest_topics ?? []} variant="weak" />
           </div>
-          <div className="border-t border-[var(--color-border-subtle)]" />
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-2">
-              Strongest Topics
-            </p>
+          <div className="topics-divider" />
+          <div className="topics-section">
+            <div className="topics-header">
+              <svg viewBox="0 0 24 24" fill="none" className="topics-icon strong" stroke="currentColor" strokeWidth="1.5">
+                <polygon points="12 2 15.5 8.5 22 9.5 17 14.5 18.5 21 12 17.5 5.5 21 7 14.5 2 9.5 8.5 8.5 12 2" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M12 6V12" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M12 16V16.01" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+              <p className="card-title">Strongest Topics</p>
+            </div>
             <TopicTags topics={report?.strongest_topics ?? []} variant="strong" />
           </div>
         </div>
@@ -302,27 +441,25 @@ export default function DashboardPage() {
 
       {/* Zero-decks hero — shown when user has no decks yet */}
       {totalDecks === 0 && (
-        <div className="card p-10 text-center mb-8">
-          {/* Simple SVG illustration */}
-          <div className="flex justify-center mb-6">
-            <svg width="80" height="80" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="8" y="20" width="52" height="40" rx="6" fill="#F5F0E8" stroke="#111111" strokeWidth="2"/>
+        <div className="empty-state animate-scale-in delay-500">
+          {/* Geometric cards illustration */}
+          <div className="empty-illustration">
+            <svg width="80" height="80" viewBox="0 0 80 80" fill="none">
+              <rect x="8" y="20" width="52" height="40" rx="6" fill="#F5D5B0" stroke="#111111" strokeWidth="2"/>
               <rect x="16" y="12" width="52" height="40" rx="6" fill="#BFE3F5" stroke="#111111" strokeWidth="2"/>
-              <rect x="24" y="4" width="52" height="40" rx="6" fill="white" stroke="#111111" strokeWidth="2"/>
-              <line x1="34" y1="18" x2="66" y2="18" stroke="#D4A017" strokeWidth="2.5" strokeLinecap="round"/>
-              <line x1="34" y1="26" x2="60" y2="26" stroke="#D6D0C4" strokeWidth="2" strokeLinecap="round"/>
-              <line x1="34" y1="32" x2="56" y2="32" stroke="#D6D0C4" strokeWidth="2" strokeLinecap="round"/>
+              <rect x="24" y="4" width="52" height="40" rx="6" fill="#FFFFFF" stroke="#111111" strokeWidth="2"/>
+              <line x1="34" y1="18" x2="66" y2="18" stroke="#111111" strokeWidth="2" strokeLinecap="round"/>
+              <line x1="34" y1="26" x2="60" y2="26" stroke="#6B7280" strokeWidth="1.5" strokeLinecap="round"/>
+              <line x1="34" y1="32" x2="56" y2="32" stroke="#6B7280" strokeWidth="1.5" strokeLinecap="round"/>
             </svg>
           </div>
-          <h2 className="text-xl font-bold text-[var(--color-text-primary)] mb-2">
-            No decks yet
-          </h2>
-          <p className="text-sm text-[var(--color-text-muted)] mb-6 max-w-xs mx-auto">
+          <h2 className="empty-title">No decks yet</h2>
+          <p className="empty-subtitle">
             Upload a math PDF to generate your first flashcard deck using spaced repetition.
           </p>
           <button
             onClick={() => router.push("/dashboard?upload=1")}
-            className="btn-primary px-8"
+            className="btn-primary"
           >
             Upload your first PDF
           </button>
@@ -331,36 +468,36 @@ export default function DashboardPage() {
 
       {/* Due today */}
       {totalDecks > 0 && (
-        <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-3">
-            Due Today
-          </p>
+        <div className="due-section animate-fade-in-up delay-500">
+          <p className="section-label">Due Today</p>
 
           {dueDecks.length === 0 ? (
-            <div className="card p-8 text-center">
-              <p className="text-3xl mb-2 select-none">✓</p>
-              <p className="text-sm font-semibold text-[var(--color-text-primary)] mb-1">
-                All caught up!
-              </p>
-              <p className="text-xs text-[var(--color-text-muted)]">
+            <div className="caught-up-card animate-scale-in">
+              <div className="caught-up-icon">
+                <IconCheck className="w-6 h-6" />
+              </div>
+              <p className="caught-up-title">All caught up!</p>
+              <p className="caught-up-subtitle">
                 No cards due right now. Upload a new PDF or come back tomorrow.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {dueDecks.map((deck) => (
-                <div key={deck.id} className="card card-hover p-5 flex flex-col gap-3">
-                  <div>
-                    <p className="text-sm font-bold text-[var(--color-text-primary)] truncate">
-                      {deck.title}
-                    </p>
-                    <p className="text-xs text-[var(--color-text-muted)] mt-0.5 font-mono">
+            <div className="due-decks-grid">
+              {dueDecks.map((deck, index) => (
+                <div 
+                  key={deck.id} 
+                  className="due-deck-card animate-fade-in-up"
+                  style={{ animationDelay: `${600 + index * 100}ms` }}
+                >
+                  <div className="due-deck-info">
+                    <p className="due-deck-title">{deck.title}</p>
+                    <p className="due-deck-count">
                       {deck.due_today} card{deck.due_today !== 1 ? "s" : ""} due
                     </p>
                   </div>
                   <button
                     onClick={() => router.push(`/decks/${deck.id}/session`)}
-                    className="btn-primary text-xs w-full"
+                    className="btn-primary btn-full"
                   >
                     Study Now
                   </button>

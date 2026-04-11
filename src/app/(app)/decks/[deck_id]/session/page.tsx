@@ -5,6 +5,52 @@ import { useParams, useRouter } from "next/navigation";
 import api from "@/lib/api";
 import Spinner from "@/components/Spinner";
 
+// Geometric icons
+function IconCheck({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
+function IconFlame({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3C8 6 6 9 6 12C6 15 8 18 12 21C16 18 18 15 18 12C18 9 16 6 12 3Z" />
+      <path d="M12 8C10 10 9 11.5 9 13C9 14.5 10 16 12 18C14 16 15 14.5 15 13C15 11.5 14 10 12 8Z" />
+    </svg>
+  );
+}
+
+function IconCards({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <path d="M6 8h.01M6 12h.01M6 16h.01" />
+    </svg>
+  );
+}
+
+function IconArrowLeft({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="19" y1="12" x2="5" y2="12" />
+      <polyline points="12 19 5 12 12 5" />
+    </svg>
+  );
+}
+
+function IconInfo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" y1="16" x2="12" y2="12" />
+      <line x1="12" y1="8" x2="12.01" y2="8" />
+    </svg>
+  );
+}
+
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface SessionCard {
@@ -59,10 +105,10 @@ const GRADES = [
 ];
 
 const FEEDBACK: Record<number, string> = {
-  1: "Keep at it! 💪",
-  2: "Getting there! 📈",
-  3: "Nice work! ✅",
-  4: "Perfect! ⭐",
+  1: "Keep at it!",
+  2: "Getting there!",
+  3: "Nice work!",
+  4: "Perfect!",
 };
 
 // ── Points float ──────────────────────────────────────────────────────────────
@@ -91,15 +137,11 @@ function StatCard({ label, value, bg }: { label: string; value: number | string;
 function HistoricalBadge() {
   return (
     <div className="tooltip-wrapper mb-4">
-      <div className="flex items-center gap-2 bg-[var(--color-pastel-peach)] border border-orange-200 rounded-full px-4 py-1.5 cursor-default">
-        <span className="text-xs font-bold text-orange-700 uppercase tracking-widest">
+      <div className="flex items-center gap-2 bg-[var(--color-pastel-peach)] border-2 border-[var(--color-brand-black)] rounded-xl px-4 py-2 cursor-default shadow-[3px_3px_0_0_rgba(0,0,0,0.1)]">
+        <span className="text-xs font-bold text-[var(--color-brand-black)] uppercase tracking-widest">
           Bonus Card!
         </span>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="text-orange-500">
-          <circle cx="12" cy="12" r="10" />
-          <line x1="12" y1="8" x2="12" y2="12" />
-          <line x1="12" y1="16" x2="12.01" y2="16" />
-        </svg>
+        <IconInfo className="w-4 h-4 text-[var(--color-brand-black)]" />
       </div>
       <div className="tooltip-box">
         This card was difficult in a previous session — it&apos;s back for extra practice!
@@ -240,9 +282,9 @@ export default function SessionPage() {
 
   if (phase === "starting" || phase === "ending") {
     return (
-      <div className="min-h-screen grid-bg flex items-center justify-center">
-        <div className="card p-10 text-center max-w-sm w-full mx-4">
-          <div className="flex justify-center mb-4">
+      <div className="min-h-screen grid-bg flex items-center justify-center px-4">
+        <div className="modal-card p-10 text-center max-w-sm w-full animate-scale-in">
+          <div className="w-16 h-16 mx-auto mb-4 rounded-xl bg-[var(--color-pastel-peach)] flex items-center justify-center">
             <Spinner size="lg" />
           </div>
           <p className="text-sm text-[var(--color-text-muted)]">
@@ -256,8 +298,10 @@ export default function SessionPage() {
   if (phase === "empty") {
     return (
       <div className="min-h-screen grid-bg flex items-center justify-center px-4">
-        <div className="card p-10 text-center max-w-sm w-full">
-          <p className="text-5xl mb-4 select-none">✓</p>
+        <div className="modal-card p-10 text-center max-w-sm w-full animate-scale-in">
+          <div className="w-16 h-16 mx-auto mb-4 rounded-xl bg-[var(--color-brand-yellow)] flex items-center justify-center">
+            <IconCheck className="w-8 h-8 text-[var(--color-brand-black)]" />
+          </div>
           <h2 className="text-2xl font-bold text-[var(--color-text-primary)] mb-2">All caught up!</h2>
           <p className="text-sm text-[var(--color-text-muted)] mb-6">
             No cards are due right now. Come back tomorrow to keep your streak going.
@@ -273,8 +317,15 @@ export default function SessionPage() {
   if (phase === "error") {
     return (
       <div className="min-h-screen grid-bg flex items-center justify-center px-4">
-        <div className="card p-10 text-center max-w-sm w-full">
-          <p className="text-sm text-[var(--color-accent-red)] mb-4">{error}</p>
+        <div className="modal-card p-10 text-center max-w-sm w-full animate-scale-in">
+          <div className="error-alert mb-4">
+            <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            <p className="text-sm">{error}</p>
+          </div>
           <button onClick={() => router.push(`/decks/${deck_id}`)} className="btn-primary w-full">
             Back to Deck
           </button>
@@ -286,16 +337,16 @@ export default function SessionPage() {
   if (phase === "summary" && summary) {
     return (
       <div className="min-h-screen grid-bg flex items-center justify-center px-4">
-        <div className="card p-10 text-center max-w-sm w-full">
+        <div className="modal-card p-10 text-center max-w-sm w-full animate-scale-in">
           <p className="text-[10px] font-mono uppercase tracking-widest text-[var(--color-text-muted)] mb-1">
             Session Complete
           </p>
           <h2 className="text-3xl font-bold text-[var(--color-text-primary)] mb-6">Great work!</h2>
 
-          <div className="grid grid-cols-3 gap-3 mb-6">
-            <StatCard label="Cards"  value={summary.cards_reviewed}      bg="bg-[var(--color-pastel-blue)]" />
+          <div className="stats-grid grid-cols-3 mb-6">
+            <StatCard label="Cards" value={summary.cards_reviewed} bg="bg-[var(--color-pastel-blue)]" />
             <StatCard label="Points" value={`+${summary.points_earned}`} bg="bg-[var(--color-pastel-peach)]" />
-            <StatCard label="Streak" value={summary.streak}              bg="bg-[var(--color-pastel-pink)]" />
+            <StatCard label="Streak" value={summary.streak} bg="bg-[var(--color-pastel-pink)]" />
           </div>
 
           <div className="flex flex-col gap-3">
@@ -325,12 +376,13 @@ export default function SessionPage() {
     <div className="min-h-screen grid-bg flex flex-col">
 
       {/* Top bar */}
-      <div className="bg-white border-b border-[var(--color-border-subtle)] px-6 py-3 flex items-center gap-4">
+      <div className="bg-white border-b-2 border-[var(--color-brand-black)] px-6 py-3 flex items-center gap-4">
         <button
           onClick={() => router.push(`/decks/${deck_id}`)}
-          className="text-xs font-mono text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors"
+          className="flex items-center gap-1 text-xs font-mono text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-colors"
         >
-          ← Exit
+          <IconArrowLeft className="w-3.5 h-3.5" />
+          Exit
         </button>
 
         <div className="flex-1 h-2 bg-[var(--color-border-subtle)] rounded-full overflow-hidden">
@@ -352,8 +404,9 @@ export default function SessionPage() {
         </div>
 
         {streak > 0 && (
-          <span className="text-xs font-mono font-bold text-[var(--color-accent-orange)] shrink-0">
-            🔥 {streak}
+          <span className="flex items-center gap-1 text-xs font-mono font-bold text-[var(--color-accent-orange)] shrink-0">
+            <IconFlame className="w-3.5 h-3.5" />
+            {streak}
           </span>
         )}
       </div>
@@ -365,13 +418,13 @@ export default function SessionPage() {
 
         {/* 3D flip wrapper */}
         <div className="flip-perspective w-full max-w-xl">
-          <div className={`flip-inner ${flipClass} ${card.is_historical ? "border-[var(--color-accent-orange)] border-2 rounded-lg" : ""}`}>
-            <div className={`card p-8`}>
+          <div className={`flip-inner ${flipClass}`}>
+            <div className={`deck-card p-8 ${card.is_historical ? "border-[var(--color-brand-yellow)] shadow-[6px_6px_0_0_var(--color-brand-yellow)]" : ""}`}>
               <div className="flex flex-wrap items-center gap-2 mb-6">
                 {card.tags?.map((tag) => (
                   <span
                     key={tag}
-                    className="text-[10px] font-mono uppercase tracking-widest bg-[var(--color-canvas)] border border-[var(--color-border-subtle)] px-2 py-0.5 rounded-full text-[var(--color-text-muted)]"
+                    className="topic-tag"
                   >
                     {tag}
                   </span>
@@ -425,7 +478,8 @@ export default function SessionPage() {
         {/* Action buttons */}
         <div className="mt-6 w-full max-w-xl">
           {phase === "question" && (
-            <button onClick={handleFlip} className="btn-primary w-full text-base">
+            <button onClick={handleFlip} className="btn-primary w-full text-base flex items-center justify-center gap-2">
+              <IconCards className="w-5 h-5" />
               Flip Card
             </button>
           )}
@@ -446,7 +500,9 @@ export default function SessionPage() {
 
           {phase === "reviewing" && (
             <div className="flex justify-center">
-              <Spinner size="md" />
+              <div className="w-12 h-12 rounded-xl bg-[var(--color-pastel-peach)] flex items-center justify-center">
+                <Spinner size="md" />
+              </div>
             </div>
           )}
         </div>

@@ -5,6 +5,17 @@ import api from "@/lib/api";
 import Spinner from "@/components/Spinner";
 import ErrorAlert from "@/components/ErrorAlert";
 
+// Geometric upload icon
+function IconUpload({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="17 8 12 3 7 8" />
+      <line x1="12" y1="3" x2="12" y2="15" />
+    </svg>
+  );
+}
+
 interface UploadModalProps {
   onClose: () => void;
   onSuccess: (deckId: string) => void;
@@ -77,10 +88,10 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
 
   return (
     <div
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4"
+      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 px-4 animate-fade-in"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="card w-full max-w-md p-8">
+      <div className="modal-card w-full max-w-md p-8 animate-scale-in">
 
         <div className="flex items-start justify-between mb-6">
           <div>
@@ -105,13 +116,13 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
             onDragOver={handleDragOver}
             onDragLeave={() => setDragging(false)}
             onClick={() => inputRef.current?.click()}
-            className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-all mb-4 ${
-              dragging
-                ? "border-[var(--color-brand-yellow)] bg-yellow-50"
-                : "border-[var(--color-border-subtle)] hover:border-[var(--color-brand-black)] hover:bg-gray-50"
+            className={`upload-dropzone mb-4 ${
+              dragging ? "upload-dropzone-active" : ""
             }`}
           >
-            <div className="text-4xl mb-3 select-none">∫</div>
+            <div className="w-16 h-16 mx-auto mb-4 rounded-xl bg-[var(--color-pastel-peach)] flex items-center justify-center">
+              <IconUpload className="w-8 h-8 text-[var(--color-brand-black)]" />
+            </div>
             <p className="text-sm font-semibold text-[var(--color-text-primary)] mb-1">
               {fileName || "Drag & drop your PDF here"}
             </p>
@@ -129,9 +140,11 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
         )}
 
         {state === "uploading" && (
-          <div className="border-2 border-dashed border-[var(--color-brand-yellow)] rounded-xl p-10 text-center mb-4 bg-yellow-50">
-            <div className="flex justify-center mb-3">
-              <Spinner size="lg" />
+          <div className="upload-dropzone-active mb-4">
+            <div className="flex justify-center mb-4">
+              <div className="w-16 h-16 rounded-xl bg-[var(--color-pastel-peach)] flex items-center justify-center">
+                <Spinner size="lg" />
+              </div>
             </div>
             <p className="text-sm font-semibold text-[var(--color-text-primary)] mb-1">
               Generating your flashcards...
@@ -157,7 +170,7 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
           <button
             onClick={onClose}
             disabled={state === "uploading"}
-            className="btn-secondary flex-1 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="btn-secondary flex-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none"
           >
             {state === "uploading" ? "Please wait..." : "Cancel"}
           </button>

@@ -104,3 +104,36 @@ pipeline/generate.py (245 lines, 12 comments)
 Workflow: run `code_map.py` → identify the line range → `Read` with `offset`/`limit` to load only that function. Never `Read` an entire file over 300 lines unless you genuinely need every line.
 
 `remove doc string script.py` (project root) — strips docstrings from `.py` files. Currently a stub (not yet implemented).
+
+## Code Review Standards
+After completing any implementation, review the code for:
+- Functions longer than 30 lines (likely doing too much)
+- Logic duplicated more than twice (extract to utility)
+- Any `any` type usage in TypeScript (replace with real types)
+- Components with more than 3 props that could be grouped into an object
+- Missing error handling on async operations
+
+Run /simplify before presenting code to the user.
+
+// Before code review
+const getUser = async (id: string) => {
+const res = await fetch(`/api/users/${id}`);
+const data = await res.json();
+return data;
+};
+
+const getPost = async (id: string) => {
+const res = await fetch(`/api/posts/${id}`);
+const data = await res.json();
+return data;
+};
+
+const fetchResource = async (path: string) => {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+  return res.json();
+};
+
+const getUser = (id: string) => fetchResource(`/api/users/${id}`);
+
+const getPost = (id: string) => fetchResource(`/api/posts/${id}`);

@@ -5,6 +5,86 @@
 
 ## Change Log
 
+### [2026-04-11] — Phase 4: FSRS Spaced Repetition Engine + Session API + Stats
+
+**WHAT changed:** New package `srs/` (`scheduler.py`, `queue.py`), new DB modules `db/reviews.py`, `db/sessions.py`, `db/stats.py`, new API route files `api/routes/sessions.py` and `api/routes/stats.py`, new Supabase migration (4 tables), new `tests/test_phase4.py`.
+
+**WHY it changed:** Phase 3 persisted decks and cards but had no mechanism for studying them. Phase 4 adds the full review loop: FSRS v6 scheduling, session management, points/streak tracking, per-deck learning stats, and a weekly report endpoint.
+
+**HOW it was done:**
+
+1. **`srs/scheduler.py` — FSRS v6 wrapper**
+   - Uses the `fsrs` PyPI package (v6.3.1), not `py-fsrs`. The two are different; `fsrs` is the current actively-maintained library.
+   - Reconstructs a `Card` object from DB state via `Card.from_dict()` before applying each review, and serializes back via `Card.to_dict()` for storage.
+   - FSRS v6 removed `reps` and `lapses` from its `Card` model — the app tracks both fields manually in `card_reviews` and updates them on every review call.
+   - Enforces a 1-day minimum interval floor: FSRS computes full stability/difficulty first (math stays correct), then `due_date` is clamped post-computation. This prevents "show again in 2 minutes" for hard new cards.
+   - A module-level `Scheduler()` singleton is shared across threads (created once at import time).
+
+2. **`srs/queue.py` — `build_session_queue()`**
+   - Pulls overdue cards for the deck, sorted most-overdue first.
+   - Pulls new cards (cards with no `card_reviews` row) capped at 10 per session.
+   - Injects 2 historical cards drawn randomly from cards reviewed in the past 3 sessions, inserted at random positions in the queue. These are tagged with `is_historical = True`.
+   - Each card dict in the returned queue carries an `is_historical` bool.
+
+3. **`db/reviews.py`**
+   - `get_card_state(user_id, card_id)` — fetches a single FSRS state row or `None` for new cards.
+   - `get_deck_states(user_id, deck_id)` — bulk fetch of all state rows for a deck.
+   - `upsert_card_state(user_id, card_id, state_dict)` — INSERT OR UPDATE on the `UNIQUE(user_id, card_id)` constraint.
+
+4. **`db/sessions.py`**
+   - `create_session(user_id, deck_id)` — inserts a new row into `sessions`, returns `session_id`.
+   - `record_review(session_id, card_id, rating, points_earned)` — appends one row to `session_reviews`. Does NOT update any running totals (append-only during the session).
+   - `end_session(session_id)` — reads all rows from `session_reviews` for the session, aggregates `total_cards` and `total_points`, writes them to the `sessions` row, marks `ended_at`. Avoids race conditions by not incrementing counters during reviews.
+   - `get_recent_reviewed_card_ids(user_id, n_sessions)` — returns card IDs reviewed in the most recent `n_sessions` sessions; used by `build_session_queue` for historical injection.
+   - `update_streak_and_points(user_id, points, _today)` — updates `user_streaks`. The `_today` parameter is injectable for deterministic testing (avoids `datetime.date.today()` in test runs).
+
+5. **`db/stats.py`**
+   - `get_deck_stats(user_id, deck_id)` — returns a snapshot dict: `mastered` (state=review, stability≥21), `shaky` (state=review, stability<21), `due` (due_date≤now), `new` (no review row), `retention` (correct reviews / total reviews).
+   - `get_weekly_report(user_id)` — 7-day rolling report: overall retention rate, per-tag topic ranking by retention, daily activity breakdown (cards reviewed + retention per day).
+
+6. **`api/routes/sessions.py` — 3 new endpoints**
+   - `POST /sessions/start` — creates a session row, calls `build_session_queue`, returns `{session_id, queue}`. Queue items include all card fields plus `is_historical`.
+   - `POST /sessions/{session_id}/review` — accepts `{card_id, rating}` (1=Again, 2=Hard, 3=Good, 4=Easy). Calls `scheduler.review()`, upserts FSRS state, records review row, computes `points_earned` (10 for correct, 5 for historical correct, 0 for Again). Returns `{next_due, points_earned}`.
+   - `POST /sessions/{session_id}/end` — aggregates totals via `end_session()`, calls `update_streak_and_points()`, returns `{total_cards, total_points, streak_days, lifetime_points}`.
+
+7. **`api/routes/stats.py` — 2 new endpoints**
+   - `GET /decks/{deck_id}/stats` — returns the deck stats snapshot from `get_deck_stats`.
+   - `GET /users/me/report` — returns the weekly report from `get_weekly_report`.
+
+8. **Supabase migration applied live (project lily_FlashCard, via MCP):**
+   - `card_reviews` — extended from Phase 3 schema: FSRS float fields (`stability`, `difficulty`), `due_date`, `last_review`, `reps` (int), `lapses` (int), `state` enum (`new`/`learning`/`review`/`relearning`). `UNIQUE(user_id, card_id)`.
+   - `sessions` — `id`, `user_id`, `deck_id`, `started_at`, `ended_at`, `total_cards`, `total_points`.
+   - `session_reviews` — `id`, `session_id`, `card_id`, `rating` (1–4), `points_earned`, `reviewed_at`. Append-only during session.
+   - `user_streaks` — `user_id` (PK, FK), `current_streak`, `longest_streak`, `last_review_date`, `lifetime_points`.
+
+9. **`tests/test_phase4.py` — 33 new tests**
+   - FSRS scheduler: new card round-trip, 1-day floor enforcement, `reps` increment, `lapses` only on Review→Again (not Learning→Again), serialization round-trip.
+   - Queue builder: overdue ordering, new-card cap at 10, historical injection (2 cards), deduplication (historical card already in queue is not double-added).
+   - Points logic: correct answer (10 pts), Again (0 pts), historical correct (5 pts).
+   - Streak logic: increment on new day, reset after gap, no double-increment on same day (uses injectable `_today`).
+   - All 5 session/stats endpoints: success paths, auth enforcement, 404 on wrong deck/session, response shape.
+
+**Side effects / Warnings:**
+- The local package is named `srs/` deliberately — naming it `fsrs/` would shadow the `fsrs` PyPI library import and cause `ModuleNotFoundError` at runtime.
+- `reps` and `lapses` are tracked manually because FSRS v6 removed them from its `Card` model. They live in `card_reviews` and must be incremented by the app layer, not the library.
+- `session_reviews` is append-only during the session. Totals are only written to `sessions` when `end_session()` is called. A session that is never ended will have `NULL` totals — safe to handle in reporting queries with `COALESCE`.
+- `update_streak_and_points` uses `_today` injection. Production callers should pass `datetime.date.today()`; tests pass a fixed date.
+- Lapses are only counted when a card in `state=review` is rated Again. Learning/relearning cards rated Again do not increment lapses (still being acquired).
+
+---
+
+**Test results:**
+- Phase 4 tests: 33/33 passing
+- Full suite: **79/79 passing** (no regressions)
+
+**New dependencies added:**
+
+| Library | Version | Reason |
+|---------|---------|--------|
+| `fsrs` | 6.3.1 | FSRS v6 spaced repetition scheduler (not `py-fsrs`) |
+
+---
+
 ### [2026-04-11] — Phase 3: Supabase Integration (Auth + Persistence)
 
 **WHAT changed:** New package `db/` (`__init__.py`, `client.py`, `decks.py`), new `api/dependencies.py`, new `api/routes/auth.py`, new `api/routes/decks.py`, new `tests/test_phase3.py`. Modified `api/main.py`, `api/routes/upload.py`, `requirements.txt`, `.env`.
@@ -326,6 +406,7 @@ Files added: `pipeline/ingest.py`, `pipeline/chunk.py`, `pipeline/generate.py`, 
 | `supabase` | >=2.0 | 2026-04-11 | Supabase Python client (auth + DB) |
 | `email-validator` | >=2.0 | 2026-04-11 | Required by Pydantic `EmailStr` in auth route models |
 | `pytest-asyncio` | latest | 2026-04-11 | Required to run `@pytest.mark.asyncio` tests in `test_phase3.py` |
+| `fsrs` | 6.3.1 | 2026-04-11 | FSRS v6 spaced repetition scheduler (note: different package from `py-fsrs`) |
 
 ---
 
@@ -351,7 +432,7 @@ Files added: `pipeline/ingest.py`, `pipeline/chunk.py`, `pipeline/generate.py`, 
 
 **Last updated:** 2026-04-11
 
-**State:** Phase 3 is complete.
+**State:** Phase 4 is complete.
 
 Working features (cumulative):
 - PDF ingestion with handwritten-PDF guard
@@ -368,20 +449,24 @@ Working features (cumulative):
 - Structured per-request logging with UUID prefix
 - Global exception handler (traceback logged server-side, clean 500 to client)
 - Full OpenAPI docs at /docs
-- **Supabase schema: `profiles`, `decks`, `cards`, `card_reviews` — all with RLS**
-- **Auth: POST /auth/register, POST /auth/login, POST /auth/logout, GET /auth/me, PATCH /auth/me**
-- **Deck persistence: POST /upload saves to Supabase when authenticated; gracefully skips on outage**
-- **Deck retrieval: GET /decks, GET /decks/{deck_id}**
-- Unit + integration tests: **46/46 passing**
+- Supabase schema: `profiles`, `decks`, `cards`, `card_reviews`, `sessions`, `session_reviews`, `user_streaks` — all with RLS
+- Auth: POST /auth/register, POST /auth/login, POST /auth/logout, GET /auth/me, PATCH /auth/me
+- Deck persistence: POST /upload saves to Supabase when authenticated; gracefully skips on outage
+- Deck retrieval: GET /decks, GET /decks/{deck_id}
+- **FSRS v6 scheduler (`srs/scheduler.py`): Card reconstruction, 1-day floor, manual reps/lapses tracking**
+- **Session queue builder (`srs/queue.py`): overdue-first + new cap + 2 historical injections per session**
+- **Session API: POST /sessions/start, POST /sessions/{id}/review, POST /sessions/{id}/end**
+- **Stats API: GET /decks/{deck_id}/stats, GET /users/me/report (7-day)**
+- **Points and streak tracking via `user_streaks` table**
+- Unit + integration tests: **79/79 passing**
 
-**Next steps (Phase 4 — FSRS Spaced Repetition):**
-- Integrate `py-fsrs` library
-- Add card rating endpoints (Again / Hard / Good / Easy)
-- Schedule next review date per card per user
-- GET /decks/{deck_id}/due — cards due for review today
-- Update `card_reviews` table on each rating
+**Next steps (Phase 5 — suggested):**
+- Personalization: use `weak_areas` and `stream` from user profile to weight card selection
+- GET /decks/{deck_id}/due — lightweight "how many cards are due today" summary endpoint
+- Notifications / reminders (daily due-card count via email or push)
+- OCR for handwritten/scanned PDFs (currently blocked with a clear error message)
 
 **Deferred:**
 - OCR for handwritten/scanned PDFs → Phase 6
 - `grade`, `stream`, `weak_areas` personalization → Phase 6
-- StreamingResponse for large PDFs → Phase 3+ (deprioritized)
+- StreamingResponse for large PDFs → deprioritized

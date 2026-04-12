@@ -17,6 +17,7 @@ from pipeline.ocr import ocr_pdf, _MAX_IMAGES
 
 _MIN_CHARS_PER_PAGE = 100
 _MAX_OCR_PAGES      = _MAX_IMAGES   # 5 — mirrors Groq's hard image-per-request limit
+_MAX_TEXT_PAGES     = 15            # beyond this, LLM rate limits spiral and results degrade
 _ALLOWED_EXTENSIONS = {".pdf"}
 
 
@@ -95,6 +96,12 @@ def extract_text(pdf_source: str | bytes) -> str:
     pdf_type = classify_pdf(doc)
 
     if pdf_type == "text":
+        if len(pages) > _MAX_TEXT_PAGES:
+            raise ValueError(
+                f"Your PDF has {len(pages)} pages. Text PDFs are limited to {_MAX_TEXT_PAGES} pages "
+                "to keep generation fast and avoid rate limits. "
+                "Please split it into smaller sections and upload each part separately."
+            )
         return _extract_text_pdf(doc)
 
     # ── Handwritten path ─────────────────────────────────────────────────────

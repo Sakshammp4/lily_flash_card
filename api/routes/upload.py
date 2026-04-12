@@ -147,8 +147,11 @@ async def upload_pdf(
             if title:
                 logger.info(f"[{req_id}] LLM-generated title: {title!r}")
 
-        chunks = chunk_text(text)
-        logger.info(f"[{req_id}] Chunked into {len(chunks)} chunks")
+        # Safety cap — never send more than 20 chunks to the LLM regardless of PDF size.
+        # Beyond this, Groq rate limits kick in and results degrade with repeated retries.
+        _MAX_CHUNKS = 20
+        chunks = chunk_text(text)[:_MAX_CHUNKS]
+        logger.info(f"[{req_id}] Chunked into {len(chunks)} chunks (cap={_MAX_CHUNKS})")
 
         # ── 3b. Build user context from profile (if authenticated) ─────────
         user_context: dict | None = None

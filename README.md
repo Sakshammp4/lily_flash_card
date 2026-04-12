@@ -346,12 +346,7 @@ cp .env.example .env
 
 You can also set `MODEL_NAME` in `.env` to override the default card generation model (`openai/gpt-oss-20b`).
 
-## Learn More
-
 ## 🚀 Running the API
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
 
 | URL | What it is |
 |---|---|
@@ -368,6 +363,38 @@ curl -X POST http://localhost:8000/upload \
   -F "file=@your_notes.pdf" \
   -F "title=My Deck"
 ```
+
+---
+
+## 🚂 Deploy on Railway
+
+Railway auto-detects the `railway.toml` at the repo root — no extra configuration needed in the dashboard.
+
+**Start command** (already set in `railway.toml`):
+```
+uvicorn api.main:app --host 0.0.0.0 --port $PORT
+```
+Railway injects `$PORT` automatically. Never hardcode a port.
+
+**Required environment variables** — set these in Railway → *Variables*:
+
+| Variable | Description |
+|---|---|
+| `GROQ_API_KEY` | Your Groq API key (card generation + OCR) |
+| `SUPABASE_URL` | Your Supabase project URL |
+| `SUPABASE_SERVICE_KEY` | Supabase service role key (not the anon key) |
+| `PINECONE_API_KEY` | Pinecone API key (RAG chat) |
+| `PINECONE_INDEX` | Pinecone index name |
+| `MODEL_NAME` | *(optional)* Override card generation model, default `openai/gpt-oss-20b` |
+
+**Deploy steps:**
+1. Push this repo to GitHub
+2. In Railway: *New Project → Deploy from GitHub repo*
+3. Select `flashcard-engine/` (or root if single repo)
+4. Add all env vars above
+5. Railway builds with Nixpacks and starts the API — done
+
+Health check endpoint: `GET /health` — use this as the Railway health check URL.
 
 ---
 

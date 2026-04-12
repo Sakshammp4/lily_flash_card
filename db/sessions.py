@@ -144,22 +144,17 @@ def get_deck_retention(
     client: Client,
     user_id: str,
     deck_id: str,
-    days: int = 30,
 ) -> float:
     """
-    Compute retention rate (0–100) for this deck over the last N days.
+    Compute retention rate (0–100) for this deck across all reviews.
     A review is correct if grade >= 3 (Good or Easy).
     Returns 75.0 as a neutral default when the user has no review history yet.
     """
-    from datetime import datetime, timedelta, timezone
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-
     result = (
         client.table("session_reviews")
         .select("grade")
         .eq("user_id", user_id)
         .eq("deck_id", deck_id)
-        .gte("created_at", cutoff)
         .execute()
     )
     reviews = result.data

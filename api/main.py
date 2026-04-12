@@ -102,9 +102,16 @@ The pipeline runs entirely server-side:
     lifespan=lifespan,
 )
 
+_ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "https://lily-flashcard.vercel.app",
+    # Vercel preview deployments use *.vercel.app subdomains
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=_ALLOWED_ORIGINS,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -130,9 +137,10 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     )
     # CORS middleware doesn't wrap exception handler responses in all Starlette versions,
     # so we attach the origin header manually to avoid browser CORS blocks on 500s.
+    import re
     origin = request.headers.get("origin", "")
     headers: dict[str, str] = {}
-    if origin in {"http://localhost:3000"}:
+    if origin in _ALLOWED_ORIGINS or re.match(r"https://.*\.vercel\.app", origin):
         headers["Access-Control-Allow-Origin"] = origin
         headers["Access-Control-Allow-Credentials"] = "true"
     return JSONResponse(

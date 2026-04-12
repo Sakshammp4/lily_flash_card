@@ -24,6 +24,18 @@
 
 ---
 
+## Which Problem & Why I Picked It
+
+This is my submission for **Cuemath's hiring challenge — Problem 1: The Flashcard Engine.**
+
+I picked this one for a few reasons. I've been building [ReelBrain](https://github.com/Sakshammp4) — a project that parses content (Instagram Reels) and extracts useful structured knowledge from it. When I read Problem 1, it was the same core problem: take raw content, extract what matters, make it actionable. I knew where the edges were.
+
+Problem 1 is also backend-heavy — pipeline design, concurrency, LLM calls, scheduling logic. That's where I'm strongest. The other two problems were more frontend-heavy, and I knew I'd ship something more solid going backend-first.
+
+There's a softer angle too: I genuinely like teaching. Building for students, thinking about how memory actually works, designing something that helps someone learn instead of just get through — that felt like the right kind of problem to spend a week on.
+
+---
+
 ## What Is This?
 
 Most students study the wrong way. They re-read notes, highlight text, and then sit down for an exam and blank out. That's not a motivation problem — it's a memory problem.
@@ -35,6 +47,12 @@ You upload any PDF — class notes, a textbook chapter, a study guide. The AI re
 Then, the app tracks how well you're doing. Cards you find easy? You won't see them for two weeks. Cards you keep forgetting? They come back tomorrow. And when you badly mess up a card, it secretly sneaks back into your next session as a bonus round worth double points.
 
 That's it. Upload notes → study smart → actually remember things.
+
+---
+
+## User Journey
+
+![User Journey Flow](./screenshots/USER%20JOURNEY%20FLOW.png)
 
 ---
 
@@ -127,6 +145,80 @@ Your retention % adjusts how many bonus cards appear
         ↓
 Streak + points updated when session ends
 ```
+
+---
+
+## Key Decisions & Tradeoffs
+
+### 1. Five-field cards instead of simple Q&A
+
+The common assumption is that flashcards are about memory — see a question, recall the answer, move on. That loop tests whether you *remember* something. It does not test whether you *understand* it.
+
+I added Example, Analogy, and Common Mistake to every card. The example shows the concept in action. The analogy maps it to something already familiar. The common mistake shows exactly what not to do. The card stops asking "do you remember this?" and starts asking "do you understand this well enough to use it?"
+
+This single change is what makes the app feel like a tutor, not just a quiz.
+
+**Tradeoff:** Each card requires a more complex LLM prompt and more tokens. Worth it.
+
+### 2. FSRS instead of SM-2
+
+SM-2 (used by Anki) uses a fixed ease multiplier — a student who barely passed a card five times in a row gets the same next interval as one who aced it five times. SM-2 does not know the difference.
+
+FSRS tracks Difficulty, Stability, and Retrievability per card per user. It schedules reviews right at the edge of forgetting — fewer reviews, better retention. For a product where the core promise is long-term retention, this is not a detail. It is the product.
+
+One edge case: FSRS correctly schedules brand-new "Again" cards for 2 minutes later (stability near zero). Terrible UX. Fix: apply a 1-day minimum floor *after* FSRS computes the interval. All memory model math stays intact. Only the due date is clamped.
+
+### 3. Bounded async concurrency
+
+Each PDF upload triggers multiple Groq API calls. At scale, unconstrained concurrent calls would crash the server. Solution: `asyncio.Semaphore(10)` — exactly 10 pipelines run at any time. Requests queue inside the semaphore. A `MAX_PENDING = 50` guard rejects early when at capacity. Requests waiting more than 30 seconds get a 503 instead of hanging indefinitely. The blocking LangChain/Groq calls run in a `ThreadPoolExecutor` via `run_in_executor` so they never block the async event loop.
+
+### 4. Lazy RAG embedding for chat
+
+Most users upload a PDF, generate cards, and never open the chat. Embedding at upload time would mean paying for OpenAI API calls and Pinecone storage for every user — including the majority who never use chat. Instead: embeddings are built on the first chat request and cached in Pinecone permanently. Cold start is 2–3 seconds. Users who never chat pay nothing.
+
+### 5. No mode toggle — personalization as silent infrastructure
+
+I originally designed a Simple vs Advanced mode toggle. Midway through I dropped it. Personalization (injecting the user's profile into card generation) should be invisible infrastructure, not something you opt into. Better cards by default. Chat is a discrete extra feature. Simpler product, better experience.
+
+---
+
+## Interesting Challenges
+
+### Tests passed. Real database crashed.
+
+I had 44 passing unit tests covering FSRS math, queue ordering, auth flows, and session logic — all green. When I ran against real Supabase, the app crashed immediately. Wrong column names, missing columns, type mismatches. The mocks returned whatever I configured, regardless of what column names the code actually used. Tests verified business logic but never validated the real schema.
+
+Fix: null guards on all `maybe_single().execute()` calls — in supabase-py this returns `None` (not an empty response object) when no row exists, so `.data` throws an `AttributeError`. Applied the pattern `(result.data if result else None) or {}` across 6 files. Lesson: need at least one integration test that hits the real database.
+
+### CORS middleware does not wrap exception handlers
+
+My global exception handler returned a 500 `JSONResponse`, but the browser blocked it with a CORS error despite `CORSMiddleware` being configured. Starlette's `@app.exception_handler` bypasses the middleware stack entirely — responses go straight to the client.
+
+Fix: manually attach `Access-Control-Allow-Origin` headers inside the exception handler, conditioned on the request origin.
+
+### Retry logic that doesn't break the whole deck
+
+If the Groq API returns a transient error on one chunk mid-pipeline, the old code silently returned an empty list. Hard-failing the whole deck for one bad chunk is equally wrong.
+
+Fix: Tenacity retry decorator on each chunk call (3 attempts, exponential backoff 2s → 4s → 10s). After all retries exhausted, that chunk is skipped with a warning log and the pipeline continues. `RuntimeError` (transient) is retried. `ValueError` (bad LLM output) skips immediately — retry won't help. `EnvironmentError` (missing API key) fails fast with a 500.
+
+---
+
+## What I'd Add With More Time
+
+- **Teacher deck sharing** — A teacher uploads a PDF after class, generates a deck, and shares a link with students. Students import and study. The dashboard becomes a view of class-wide performance. This is one step away from what's already built
+- **Real integration tests** — A contract test that asserts every DB column the code writes exists in the actual Supabase schema
+- **Mobile app** — Study sessions are inherently mobile. The web app is responsive but a native app would feel right
+- **Streak notifications** — Push notification when a daily streak is at risk of breaking
+
+---
+
+## Security
+
+- All API keys stored as environment variables, never committed to the repository
+- Supabase Row Level Security (RLS) ensures users can only access their own data
+- JWT-based authentication
+- No PDF bytes are ever written to disk — processed in-memory and discarded after the response
 
 ---
 

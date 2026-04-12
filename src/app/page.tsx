@@ -286,16 +286,27 @@ export default function LandingPage() {
       {/* ── Nav ── */}
       <nav className="sticky top-0 z-40 border-b-2 border-[var(--color-brand-black)] bg-[var(--color-canvas)]/90 backdrop-blur-sm">
         <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-1">
-            <span className="text-lg font-black text-[var(--color-brand-black)] tracking-tight">LILY</span>
-            <span className="text-lg font-black text-[var(--color-brand-yellow)] tracking-tight">FLASH</span>
+          {/* Logo with avatar */}
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-full bg-[var(--color-brand-yellow)] border-2 border-[var(--color-brand-black)] flex items-center justify-center overflow-hidden">
+              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="#111" strokeWidth="1.5">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M6 20c0-4 3-6 6-6s6 2 6 6" />
+                <path d="M8 14l-2 3M16 14l2 3" />
+              </svg>
+            </div>
+            <div className="flex items-center gap-0.5">
+              <span className="text-lg font-black text-[var(--color-brand-black)] tracking-tight">LILY</span>
+              <span className="text-lg font-black text-[var(--color-brand-yellow)] tracking-tight">FLASH</span>
+            </div>
           </div>
-          <div className="flex items-center gap-3">
-            <Link href="/login" className="text-sm font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-brand-black)] transition-colors">
-              Log in
-            </Link>
+          {/* Auth buttons - login on right */}
+          <div className="flex items-center gap-2">
             <Link href="/register" className="btn-primary text-sm px-4 py-2">
               Get Started
+            </Link>
+            <Link href="/login" className="btn-secondary text-sm px-4 py-2">
+              Log in
             </Link>
           </div>
         </div>
@@ -461,18 +472,41 @@ export default function LandingPage() {
       </section>
 
       {/* ── Footer ── */}
-      <footer className="border-t-2 border-[var(--color-brand-black)] py-6">
-        <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
-            <span className="text-sm font-black text-[var(--color-brand-black)]">LILY</span>
-            <span className="text-sm font-black text-[var(--color-brand-yellow)]">FLASH</span>
+      <footer className="border-t-2 border-[var(--color-brand-black)] py-6 bg-[var(--color-brand-white)]">
+        <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          {/* Logo */}
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-full bg-[var(--color-brand-yellow)] border-2 border-[var(--color-brand-black)] flex items-center justify-center">
+              <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="#111" strokeWidth="1.5">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M6 20c0-4 3-6 6-6s6 2 6 6" />
+              </svg>
+            </div>
+            <div className="flex items-center gap-0.5">
+              <span className="text-sm font-black text-[var(--color-brand-black)]">LILY</span>
+              <span className="text-sm font-black text-[var(--color-brand-yellow)]">FLASH</span>
+            </div>
           </div>
+
+          {/* Tagline */}
           <p className="text-xs text-[var(--color-text-muted)] font-mono">
             Flashcards that actually work.
           </p>
-          <div className="flex gap-4">
-            <Link href="/login" className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-brand-black)] transition-colors">Log in</Link>
-            <Link href="/register" className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-brand-black)] transition-colors">Sign up</Link>
+
+          {/* Auth buttons - highlighted */}
+          <div className="flex items-center gap-2">
+            <Link
+              href="/login"
+              className="text-xs font-bold px-4 py-2 rounded-lg border-2 border-[var(--color-brand-black)] bg-white hover:bg-[var(--color-brand-yellow)] transition-colors shadow-[2px_2px_0_0_#111]"
+            >
+              Log in
+            </Link>
+            <Link
+              href="/register"
+              className="text-xs font-bold px-4 py-2 rounded-lg bg-[var(--color-brand-yellow)] border-2 border-[var(--color-brand-black)] text-[var(--color-brand-black)] hover:bg-[#c99c14] transition-colors shadow-[2px_2px_0_0_#111]"
+            >
+              Sign up
+            </Link>
           </div>
         </div>
       </footer>

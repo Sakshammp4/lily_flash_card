@@ -30,9 +30,9 @@ const STEPS = [
       </svg>
     ),
     step: "Step 1",
-    title: "Upload Your Notes",
-    body: "Take any PDF — your class notes, a textbook chapter, anything — and upload it. Our AI reads through it and automatically creates flashcards from the key concepts.",
-    tip: "You don't have to make any cards yourself. Just upload and you're ready.",
+    title: "Upload PDF",
+    body: "Drop any PDF. AI extracts key concepts and auto-generates flashcards.",
+    tip: "No card-making required. Just upload and go.",
   },
   {
     bg: "var(--color-pastel-blue)",
@@ -50,9 +50,9 @@ const STEPS = [
       </svg>
     ),
     step: "Step 2",
-    title: "Study & Rate Each Card",
-    body: "You'll see one card at a time. Read the question, think of your answer, then flip it. After seeing the answer, tap one of four buttons — Again, Hard, Good, or Easy — to tell the app how well you knew it.",
-    tip: "Be honest. The smarter you rate, the better it works for you.",
+    title: "Study & Rate",
+    body: "One card at a time. Read, flip, then rate: Again, Hard, Good, or Easy.",
+    tip: "Honest ratings = better scheduling. Trust the algorithm.",
   },
   {
     bg: "var(--color-pastel-pink)",
@@ -75,9 +75,9 @@ const STEPS = [
       </svg>
     ),
     step: "Step 3",
-    title: "The App Remembers For You",
-    body: "Based on how you rated each card, the app decides exactly when to show it again. Easy cards come back in weeks. Hard cards come back tomorrow. You only review what your brain actually needs — nothing more, nothing less.",
-    tip: "Come back daily. Even 5 minutes a day builds a strong memory over time.",
+    title: "Smart Review",
+    body: "Spaced repetition built in. Easy cards: weeks. Hard cards: tomorrow.",
+    tip: "Daily reviews win. Even 5 minutes builds lasting memory.",
   },
 ];
 
@@ -102,12 +102,14 @@ export default function HowItWorksModal({ onClose, showUploadCta = false }: Prop
   return (
     /* Backdrop */
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+      style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}
       onClick={(e) => { if (e.target === e.currentTarget) handleClose(); }}
     >
       {/* Card */}
       <div
-        className="relative w-full max-w-md rounded-2xl border-2 border-[var(--color-brand-black)] bg-[var(--color-brand-white)] shadow-[8px_8px_0_0_var(--color-brand-black)] flex flex-col overflow-hidden animate-scale-in"
+        className="relative w-full max-w-md rounded-2xl border-2 border-[var(--color-brand-black)] bg-white shadow-[8px_8px_0_0_#111] flex flex-col overflow-hidden"
+        style={{ animation: 'scaleIn 200ms ease-out' }}
       >
 
         {/* Top colour band */}
@@ -139,7 +141,9 @@ export default function HowItWorksModal({ onClose, showUploadCta = false }: Prop
 
           {/* Tip pill */}
           <div className="flex items-start gap-2 bg-[var(--color-canvas)] border border-[var(--color-border-subtle)] rounded-xl px-4 py-3">
-            <span className="text-base leading-none mt-0.5">💡</span>
+            <svg className="w-4 h-4 mt-0.5 text-[var(--color-brand-yellow)] flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2a6 6 0 0 0-6 6c0 2.5 1.5 4.5 3 6v2h6v-2c1.5-1.5 3-3.5 3-6a6 6 0 0 0-6-6ZM9 18h6v2H9v-2Z"/>
+            </svg>
             <p className="text-xs text-[var(--color-text-muted)] leading-relaxed">
               {current.tip}
             </p>

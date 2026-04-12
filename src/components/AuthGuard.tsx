@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import api from "@/lib/api";
 import Spinner from "@/components/Spinner";
 
 const LoadingScreen = () => (
@@ -17,14 +18,32 @@ const LoadingScreen = () => (
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
+  const [checking, setChecking] = useState(true);
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    if (isLoading) return;
+
+    if (!isAuthenticated) {
       router.replace("/login");
+      return;
     }
+
+    // Check onboarding — redirect to /onboarding if profile not complete
+    api.get("/auth/me")
+      .then(({ data }) => {
+        if (!data.onboarding_complete) {
+          router.replace("/onboarding");
+        } else {
+          setChecking(false);
+        }
+      })
+      .catch(() => {
+        // If profile fetch fails, let the user through — don't block on a network blip
+        setChecking(false);
+      });
   }, [isAuthenticated, isLoading, router]);
 
-  if (isLoading || !isAuthenticated) return <LoadingScreen />;
+  if (isLoading || !isAuthenticated || checking) return <LoadingScreen />;
 
   return <>{children}</>;
 }

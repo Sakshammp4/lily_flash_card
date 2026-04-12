@@ -38,7 +38,7 @@ export default function RegisterPage() {
       await api.post("/auth/register", { email, password });
       const { data } = await api.post("/auth/login", { email, password });
       login(data.access_token, data.user_id);
-      router.replace("/dashboard");
+      router.replace("/onboarding");
     } catch (err) {
       setError(getApiError(err, "Registration failed. Please try again."));
     } finally {

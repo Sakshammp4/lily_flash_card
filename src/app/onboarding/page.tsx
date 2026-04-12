@@ -266,20 +266,13 @@ export default function OnboardingPage() {
 
             <ErrorAlert message={error} />
 
-            <div className="flex items-center gap-3 pt-1">
+            <div className="pt-1">
               <button
                 type="submit"
                 disabled={isLoading}
-                className="btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {isLoading ? <><Spinner size="sm" /> Saving...</> : "Save & Continue"}
-              </button>
-              <button
-                type="button"
-                onClick={() => router.replace("/dashboard")}
-                className="text-xs text-[var(--color-text-muted)] underline underline-offset-2 hover:text-[var(--color-text-primary)] transition-colors"
-              >
-                Skip for now
               </button>
             </div>
 

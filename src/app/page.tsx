@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 
 // ── Step data (mirrored from HowItWorksModal) ─────────────────────────────────
 const STEPS = [
   {
     bg: "var(--color-pastel-peach)",
     step: "01",
-    title: "Upload Your Notes",
-    body: "Take any PDF — class notes, a textbook chapter, anything — and upload it. Our AI reads through it and automatically creates flashcards from the key concepts. No card-making required.",
+    title: "Upload PDF",
+    body: "Drop notes. AI extracts key concepts. Auto-generates flashcards.",
     icon: (
       <svg width="40" height="40" viewBox="0 0 48 48" fill="none">
         <rect x="8" y="4" width="28" height="36" rx="3" fill="white" stroke="#111" strokeWidth="2" />
@@ -24,8 +25,8 @@ const STEPS = [
   {
     bg: "var(--color-pastel-blue)",
     step: "02",
-    title: "Study & Rate Each Card",
-    body: "See one card at a time. Read the question, think of your answer, then flip it. Tap Again, Hard, Good, or Easy to tell the app how well you knew it. The smarter you rate, the better it works.",
+    title: "Study & Rate",
+    body: "Flip cards. Rate: Again, Hard, Good, Easy. Algorithm adapts.",
     icon: (
       <svg width="40" height="40" viewBox="0 0 48 48" fill="none">
         <rect x="6" y="10" width="36" height="28" rx="4" fill="white" stroke="#111" strokeWidth="2" />
@@ -40,8 +41,8 @@ const STEPS = [
   {
     bg: "var(--color-pastel-pink)",
     step: "03",
-    title: "The App Remembers For You",
-    body: "Based on your ratings, the app schedules exactly when to show each card again. Easy cards come back in weeks. Hard cards come back tomorrow. You only review what your brain actually needs.",
+    title: "Smart Review",
+    body: "Spaced repetition. Easy cards: weeks. Hard cards: tomorrow.",
     icon: (
       <svg width="40" height="40" viewBox="0 0 48 48" fill="none">
         <rect x="6" y="10" width="36" height="30" rx="3" fill="white" stroke="#111" strokeWidth="2" />
@@ -56,6 +57,72 @@ const STEPS = [
     ),
   },
 ];
+
+// ── Geometric Icons (replacing emojis) ──────────────────────────────────────────
+
+function IconLightbulb({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 18h6" />
+      <path d="M10 22h4" />
+      <path d="M12 2a6 6 0 0 0-6 6c0 2.5 1.5 4.5 3 6v2h6v-2c1.5-1.5 3-3.5 3-6a6 6 0 0 0-6-6Z" />
+    </svg>
+  );
+}
+
+function IconBeaker({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 3v8.5a5 5 0 0 0 1.5 3.5 5 5 0 0 0 3 1.5 5 5 0 0 0 3-1.5 5 5 0 0 0 1.5-3.5V3" />
+      <path d="M6 3h12" />
+      <path d="M8 3l2.5 7h3L16 3" />
+    </svg>
+  );
+}
+
+function IconZap({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+    </svg>
+  );
+}
+
+function IconTarget({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="12" cy="12" r="6" />
+      <circle cx="12" cy="12" r="2" />
+    </svg>
+  );
+}
+
+function IconBook({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+    </svg>
+  );
+}
+
+function IconSearch({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
+  );
+}
+
+function IconBrain({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.46 2.5 2.5 0 0 1-2.46-2.46A2.5 2.5 0 0 1 2 12V6a4 4 0 0 1 4-4h2.5Z" />
+      <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.46 2.5 2.5 0 0 0 2.46-2.46A2.5 2.5 0 0 0 22 12V6a4 4 0 0 0-4-4h-2.5Z" />
+    </svg>
+  );
+}
 
 // ── Mini flashcard mockup ─────────────────────────────────────────────────────
 function FlashcardMockup() {
@@ -178,10 +245,10 @@ function ChatMockup() {
 // ── Dashboard mockup ──────────────────────────────────────────────────────────
 function DashboardMockup() {
   const stats = [
-    { label: "Day Streak", value: "12", bg: "var(--color-pastel-peach)", icon: "🔥" },
-    { label: "Total Points", value: "840", bg: "white", icon: "⭐" },
-    { label: "Retention", value: "78%", bg: "var(--color-pastel-blue)", icon: "📊" },
-    { label: "Cards This Week", value: "64", bg: "var(--color-pastel-pink)", icon: "🃏" },
+    { label: "Day Streak", value: "12", bg: "var(--color-pastel-peach)" },
+    { label: "Total Points", value: "840", bg: "white" },
+    { label: "Retention", value: "78%", bg: "var(--color-pastel-blue)" },
+    { label: "Cards This Week", value: "64", bg: "var(--color-pastel-pink)" },
   ];
   return (
     <div className="relative w-full max-w-2xl mx-auto">
@@ -192,17 +259,16 @@ function DashboardMockup() {
           <span className="text-xs font-mono font-bold uppercase tracking-widest text-[var(--color-text-muted)]">Overview</span>
         </div>
         <div className="p-6">
-          <h3 className="text-xl font-black text-[var(--color-brand-black)] mb-4">Good afternoon ☀</h3>
+          <h3 className="text-xl font-black text-[var(--color-brand-black)] mb-4">Good afternoon</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {stats.map(({ label, value, bg, icon }) => (
+            {stats.map(({ label, value, bg }) => (
               <div
                 key={label}
                 style={{ backgroundColor: bg }}
                 className="rounded-xl border-2 border-[var(--color-brand-black)] p-3"
               >
-                <span className="text-lg">{icon}</span>
-                <p className="text-2xl font-black text-[var(--color-brand-black)] mt-1">{value}</p>
-                <p className="text-[10px] font-mono uppercase tracking-widest text-[var(--color-text-muted)]">{label}</p>
+                <p className="text-2xl font-black text-[var(--color-brand-black)]">{value}</p>
+                <p className="text-[10px] font-mono uppercase tracking-widest text-[var(--color-text-muted)] mt-1">{label}</p>
               </div>
             ))}
           </div>
@@ -243,12 +309,12 @@ export default function LandingPage() {
         </div>
 
         <h1 className="text-5xl sm:text-6xl font-black text-[var(--color-brand-black)] leading-tight mb-4 max-w-3xl mx-auto">
-          Upload your notes.<br />
-          <span className="text-[var(--color-brand-yellow)]">The app studies for you.</span>
+          Drop your notes.<br />
+          <span className="text-[var(--color-brand-yellow)]">Get a full deck.</span>
         </h1>
 
         <p className="text-lg text-[var(--color-text-muted)] max-w-xl mx-auto mb-8 leading-relaxed">
-          Drop any PDF and get a full flashcard deck in seconds — with hints, examples, and a memory algorithm that knows exactly when to review each card.
+          PDF to flashcards in seconds. Chat with <strong className="text-[var(--color-brand-black)]">YOUR</strong> notes. Hints, examples, spaced repetition that just works.
         </p>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-16">
@@ -260,8 +326,22 @@ export default function LandingPage() {
           </Link>
         </div>
 
-        {/* Dashboard mockup */}
-        <DashboardMockup />
+        {/* Dashboard preview image */}
+        <div className="relative max-w-4xl mx-auto">
+          {/* Shadow layer */}
+          <div className="absolute inset-0 translate-x-3 translate-y-3 rounded-2xl bg-[var(--color-brand-black)]" />
+          {/* Image container */}
+          <div className="relative rounded-2xl border-2 border-[var(--color-brand-black)] overflow-hidden bg-[var(--color-brand-white)]">
+            <Image
+              src="/dashboard-preview.png"
+              alt="Lily Flash Dashboard Preview"
+              width={1200}
+              height={675}
+              className="w-full h-auto"
+              priority
+            />
+          </div>
+        </div>
       </section>
 
       {/* ── How it works ── */}
@@ -307,21 +387,21 @@ export default function LandingPage() {
             <div>
               <p className="text-xs font-mono font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-3">Smart Flashcards</p>
               <h2 className="text-3xl sm:text-4xl font-black text-[var(--color-brand-black)] leading-tight mb-4">
-                Not just question and answer.<br />
+                Not Q&amp;A.<br />
                 <span className="text-[var(--color-brand-yellow)]">The full picture.</span>
               </h2>
               <p className="text-base text-[var(--color-text-muted)] leading-relaxed mb-6">
-                Every card the AI generates includes a hint for when you&apos;re stuck, a real-world example to make it stick, and the most common mistake students make on that topic.
+                Every card: hint when stuck, real example, common mistake. AI-generated depth.
               </p>
               <ul className="space-y-3">
                 {[
-                  { icon: "💡", text: "Hints that nudge without giving it away" },
-                  { icon: "🔬", text: "Real examples from your subject area" },
-                  { icon: "⚡", text: "Hard cards auto-reappear as bonus rounds" },
-                  { icon: "🎯", text: "2× points for nailing bonus cards" },
+                  { icon: <IconLightbulb className="w-4 h-4" />, text: "Hints that nudge without giving it away" },
+                  { icon: <IconBeaker className="w-4 h-4" />, text: "Real examples from your subject area" },
+                  { icon: <IconZap className="w-4 h-4" />, text: "Hard cards auto-reappear as bonus rounds" },
+                  { icon: <IconTarget className="w-4 h-4" />, text: "2× points for nailing bonus cards" },
                 ].map(({ icon, text }) => (
                   <li key={text} className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-[var(--color-pastel-peach)] border-2 border-[var(--color-brand-black)] flex items-center justify-center text-sm flex-shrink-0">{icon}</span>
+                    <span className="w-8 h-8 rounded-full bg-[var(--color-pastel-peach)] border-2 border-[var(--color-brand-black)] flex items-center justify-center text-[var(--color-brand-black)] flex-shrink-0">{icon}</span>
                     <span className="text-sm font-medium text-[var(--color-text-primary)]">{text}</span>
                   </li>
                 ))}
@@ -339,20 +419,20 @@ export default function LandingPage() {
             <div>
               <p className="text-xs font-mono font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-3">Chat With Your Notes</p>
               <h2 className="text-3xl sm:text-4xl font-black text-[var(--color-brand-black)] leading-tight mb-4">
-                Your notes, as a<br />
-                <span className="text-[var(--color-brand-yellow)]">personal tutor.</span>
+                <strong className="text-[var(--color-brand-yellow)]">YOUR</strong> notes.<br />
+                A personal tutor.
               </h2>
               <p className="text-base text-[var(--color-text-muted)] leading-relaxed mb-6">
-                Every deck gets its own AI assistant trained on your uploaded PDF. Ask it anything — clarifications, deep dives, connections between topics. It only answers from your notes, so you stay focused.
+                Ask anything. Clarifications, deep dives, connections. Answers grounded in <strong className="text-[var(--color-brand-black)]">your</strong> uploaded content only.
               </p>
               <ul className="space-y-3">
                 {[
-                  { icon: "📖", text: "Grounded in your actual uploaded content" },
-                  { icon: "🔍", text: "Ask follow-up questions while you study" },
-                  { icon: "🧠", text: "Understand concepts, not just memorise them" },
+                  { icon: <IconBook className="w-4 h-4" />, text: "Grounded in your actual uploaded content" },
+                  { icon: <IconSearch className="w-4 h-4" />, text: "Ask follow-up questions while you study" },
+                  { icon: <IconBrain className="w-4 h-4" />, text: "Understand concepts, not just memorise them" },
                 ].map(({ icon, text }) => (
                   <li key={text} className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-[var(--color-pastel-blue)] border-2 border-[var(--color-brand-black)] flex items-center justify-center text-sm flex-shrink-0">{icon}</span>
+                    <span className="w-8 h-8 rounded-full bg-[var(--color-pastel-blue)] border-2 border-[var(--color-brand-black)] flex items-center justify-center text-[var(--color-brand-black)] flex-shrink-0">{icon}</span>
                     <span className="text-sm font-medium text-[var(--color-text-primary)]">{text}</span>
                   </li>
                 ))}
@@ -369,10 +449,10 @@ export default function LandingPage() {
       <section className="border-t-2 border-[var(--color-brand-black)]">
         <div className="max-w-3xl mx-auto px-6 py-24 text-center">
           <h2 className="text-4xl sm:text-5xl font-black text-[var(--color-brand-black)] mb-4">
-            Ready to actually remember<br />what you study?
+            Remember what you study.
           </h2>
           <p className="text-lg text-[var(--color-text-muted)] mb-8">
-            Free to start. No credit card. Upload your first PDF and have a full deck in under 30 seconds.
+            Free. No card required. First deck in 30 seconds.
           </p>
           <Link href="/register" className="btn-primary text-base px-10 py-4 inline-block">
             Create your first deck
@@ -388,7 +468,7 @@ export default function LandingPage() {
             <span className="text-sm font-black text-[var(--color-brand-yellow)]">FLASH</span>
           </div>
           <p className="text-xs text-[var(--color-text-muted)] font-mono">
-            Not just a flashcard app. A memory engine.
+            Flashcards that actually work.
           </p>
           <div className="flex gap-4">
             <Link href="/login" className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-brand-black)] transition-colors">Log in</Link>

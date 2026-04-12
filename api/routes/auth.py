@@ -3,7 +3,10 @@
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
-from supabase_auth.errors import AuthApiError
+try:
+    from supabase_auth.errors import AuthApiError
+except ModuleNotFoundError:
+    from gotrue.errors import AuthApiError  # type: ignore[no-redef]
 from pydantic import BaseModel, EmailStr
 
 from api.dependencies import get_current_user

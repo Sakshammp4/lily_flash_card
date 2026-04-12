@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import api from "@/lib/api";
+import HowItWorksModal from "@/components/HowItWorksModal";
 
 // Geometric icons
 function IconPlay({ className }: { className?: string }) {
@@ -492,6 +493,7 @@ export default function DeckPage() {
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   // Scroll the main container (overflow-y-auto) to top whenever deck changes
   useEffect(() => {
@@ -569,6 +571,10 @@ export default function DeckPage() {
   return (
     <div className="p-8 w-full max-w-6xl">
 
+      {helpOpen && (
+        <HowItWorksModal onClose={() => setHelpOpen(false)} />
+      )}
+
       {/* Header */}
       <div className="flex items-start justify-between mb-6 gap-4 animate-fade-in">
         <div>
@@ -582,13 +588,23 @@ export default function DeckPage() {
         </div>
         {activeSession?.has_active ? (
           <div className="flex flex-col items-end gap-2 shrink-0">
-            <button
-              onClick={() => router.push(`/decks/${deck_id}/session`)}
-              className="btn-primary text-sm flex items-center gap-2"
-            >
-              <IconPlay className="w-4 h-4" />
-              Resume Session
-            </button>
+            <div className="flex items-center gap-2">
+              {/* Help button */}
+              <button
+                onClick={() => setHelpOpen(true)}
+                title="How this app works"
+                className="w-8 h-8 rounded-full border-2 border-[var(--color-brand-black)] bg-[var(--color-canvas)] flex items-center justify-center text-[var(--color-brand-black)] hover:bg-[var(--color-brand-black)] hover:text-white transition-colors text-xs font-black shadow-[2px_2px_0_0_var(--color-brand-black)]"
+              >
+                ?
+              </button>
+              <button
+                onClick={() => router.push(`/decks/${deck_id}/session`)}
+                className="btn-primary text-sm flex items-center gap-2"
+              >
+                <IconPlay className="w-4 h-4" />
+                Resume Session
+              </button>
+            </div>
             <button
               onClick={async () => {
                 await api.post(`/sessions/${activeSession.session_id}/end`);
@@ -600,13 +616,23 @@ export default function DeckPage() {
             </button>
           </div>
         ) : (
-          <button
-            onClick={() => router.push(`/decks/${deck_id}/session`)}
-            className="btn-primary shrink-0 text-sm flex items-center gap-2"
-          >
-            <IconPlay className="w-4 h-4" />
-            Start Session
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Help button */}
+            <button
+              onClick={() => setHelpOpen(true)}
+              title="How this app works"
+              className="w-8 h-8 rounded-full border-2 border-[var(--color-brand-black)] bg-[var(--color-canvas)] flex items-center justify-center text-[var(--color-brand-black)] hover:bg-[var(--color-brand-black)] hover:text-white transition-colors text-xs font-black shadow-[2px_2px_0_0_var(--color-brand-black)]"
+            >
+              ?
+            </button>
+            <button
+              onClick={() => router.push(`/decks/${deck_id}/session`)}
+              className="btn-primary text-sm flex items-center gap-2"
+            >
+              <IconPlay className="w-4 h-4" />
+              Start Session
+            </button>
+          </div>
         )}
       </div>
 

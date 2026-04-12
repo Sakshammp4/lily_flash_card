@@ -6,10 +6,12 @@ import AuthGuard from "@/components/AuthGuard";
 import Sidebar from "@/components/Sidebar";
 import UploadModal from "@/components/UploadModal";
 import UploadParamWatcher from "@/components/UploadParamWatcher";
+import HowItWorksModal, { hasSeenHowItWorks } from "@/components/HowItWorksModal";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [deckRefreshKey, setDeckRefreshKey] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -18,6 +20,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     setDeckRefreshKey((k) => k + 1);
     router.push(`/decks/${deckId}`);
   }, [router]);
+
+  // Show How It Works first if never seen; otherwise open upload directly
+  const handleNewDeck = useCallback(() => {
+    if (!hasSeenHowItWorks()) {
+      setHowItWorksOpen(true);
+    } else {
+      setUploadOpen(true);
+    }
+  }, []);
 
   return (
     <AuthGuard>
@@ -40,7 +51,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           `}
         >
           <Sidebar
-            onNewDeck={() => setUploadOpen(true)}
+            onNewDeck={handleNewDeck}
             refreshKey={deckRefreshKey}
             onClose={() => setSidebarOpen(false)}
           />
@@ -75,8 +86,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       <Suspense>
-        <UploadParamWatcher onOpen={() => setUploadOpen(true)} />
+        <UploadParamWatcher onOpen={handleNewDeck} />
       </Suspense>
+
+      {howItWorksOpen && (
+        <HowItWorksModal
+          showUploadCta
+          onClose={() => {
+            setHowItWorksOpen(false);
+            setUploadOpen(true);
+          }}
+        />
+      )}
 
       {uploadOpen && (
         <UploadModal

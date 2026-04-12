@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import api from "@/lib/api";
+import api, { getApiError } from "@/lib/api";
 import Spinner from "@/components/Spinner";
 import ErrorAlert from "@/components/ErrorAlert";
 
@@ -57,9 +57,12 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 400) {
-        setError("This PDF appears to be scanned or handwritten. Only digital/text PDFs are supported.");
+        // Pass through the exact backend message — it already explains page limits clearly
+        setError(getApiError(err, "Invalid PDF. Check the file and try again."));
       } else if (status === 422) {
-        setError("No flashcards could be generated from this PDF. Try a different document.");
+        setError("No flashcards could be generated from this PDF. Try a different document with more study content.");
+      } else if (status === 503) {
+        setError("Server is busy right now. Wait a moment and try again.");
       } else {
         setError("Upload failed. Please try again.");
       }
@@ -133,8 +136,12 @@ export default function UploadModal({ onClose, onSuccess }: UploadModalProps) {
               {fileName || "Drag & drop your PDF here"}
             </p>
             <p className="text-xs text-[var(--color-text-muted)]">
-              or click to browse — digital PDFs only
+              or click to browse
             </p>
+            <div className="mt-3 flex gap-3 justify-center text-[10px] font-mono text-[var(--color-text-muted)]">
+              <span className="bg-[var(--color-canvas)] border border-[var(--color-border-subtle)] rounded-full px-2.5 py-1">Text PDF — max 15 pages</span>
+              <span className="bg-[var(--color-canvas)] border border-[var(--color-border-subtle)] rounded-full px-2.5 py-1">Handwritten — max 5 pages</span>
+            </div>
             <input
               ref={inputRef}
               type="file"

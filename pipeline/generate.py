@@ -19,7 +19,7 @@ from tenacity import (
 
 load_dotenv()
 
-MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-120b")
+MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-20b")
 logger = logging.getLogger("lilyflashcard.generate")
 
 

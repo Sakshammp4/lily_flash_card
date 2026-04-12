@@ -36,13 +36,15 @@ def apply_review(card_state: dict | None, grade: int) -> dict:
     # Increment reps unconditionally; increment lapses only when a graduated card is forgotten
     prev_reps   = int((card_state or {}).get("reps")   or 0)
     prev_lapses = int((card_state or {}).get("lapses") or 0)
-    was_review  = int((card_state or {}).get("fsrs_state") or 1) == _REVIEW_STATE_VALUE
+    was_review  = int((card_state or {}).get("state") or 1) == _REVIEW_STATE_VALUE
     new_lapses  = prev_lapses + (1 if grade == 1 and was_review else 0)
 
-    # Build the flat DB row from the fsrs Card plus our own counters
+    # Build the flat DB row from the fsrs Card plus our own counters.
+    # Keys match actual card_reviews columns: state, stability, difficulty,
+    # due_date, last_review, reps, lapses, updated_at. No deck_id or step column.
     card_dict = updated_card.to_dict()
     return {
-        "fsrs_state": card_dict["state"],
+        "state":      card_dict["state"],
         "step":       card_dict["step"],
         "stability":  card_dict["stability"],
         "difficulty": card_dict["difficulty"],
@@ -63,7 +65,7 @@ def _card_from_state(state: dict | None) -> Card:
     now_iso = datetime.now(timezone.utc).isoformat()
     return Card.from_dict({
         "card_id":    0,
-        "state":      int(state.get("fsrs_state") or 1),
+        "state":      int(state.get("state") or 1),
         "step":       state.get("step"),
         "stability":  state.get("stability"),
         "difficulty": state.get("difficulty"),

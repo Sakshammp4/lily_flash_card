@@ -1,30 +1,52 @@
-"""PDF ingestion using PyMuPDF — extracts raw text and detects handwritten PDFs."""
+"""PDF ingestion — routes automatically between two extraction paths.
+
+Text PDF    → PyMuPDF embedded text (fast, free, no LLM call)
+Handwritten → Groq LLM vision OCR via pipeline/ocr.py (max 5 pages)
+
+Detection heuristic: average embedded characters per page.
+  >= 100 chars/page → text PDF
+  <  100 chars/page → handwritten / scanned
+"""
 
 import os
+from typing import Literal
 
 import fitz  # PyMuPDF
 
+from pipeline.ocr import ocr_pdf, _MAX_IMAGES
 
-# Threshold: if fewer than this many characters per page on average,
-# the PDF is likely scanned/handwritten with no embedded text.
 _MIN_CHARS_PER_PAGE = 100
-
+_MAX_OCR_PAGES      = _MAX_IMAGES   # 5 — mirrors Groq's hard image-per-request limit
 _ALLOWED_EXTENSIONS = {".pdf"}
 
 
-def extract_text(pdf_source: str | bytes) -> str:
+# ── Classifier ───────────────────────────────────────────────────────────────
+
+def classify_pdf(doc: fitz.Document) -> Literal["text", "handwritten"]:
     """
-    Extract all embedded text from a PDF.
+    Return "text" if the PDF has enough embedded characters, else "handwritten".
 
-    Args:
-        pdf_source: Either a file path (str) or raw PDF bytes (bytes).
-                    Bytes mode is used by the FastAPI endpoint to avoid
-                    writing uploaded files to disk.
+    Samples ALL pages (not just the first) so a document with an image-heavy
+    cover page but text content isn't misclassified.
+    """
+    pages     = list(doc)
+    full_text = "".join(page.get_text() for page in pages)
+    avg_chars = len(full_text) / len(pages)
+    return "text" if avg_chars >= _MIN_CHARS_PER_PAGE else "handwritten"
 
-    Raises:
-        ValueError: if the file extension is not .pdf (path mode only),
-                    if the PDF has no pages, or if it appears handwritten/scanned.
-        FileNotFoundError: if the path does not exist (path mode only).
+
+# ── Internal helpers ─────────────────────────────────────────────────────────
+
+def _extract_text_pdf(doc: fitz.Document) -> str:
+    """Extract embedded text from all pages. Fast path — no LLM call."""
+    return "".join(page.get_text() for page in doc)
+
+
+def _open_doc(pdf_source: str | bytes) -> tuple[fitz.Document, bytes]:
+    """
+    Open a fitz Document from a file path or raw bytes.
+    Also returns the raw bytes (reading from disk if given a path)
+    so the OCR path can pass them to ocr_pdf().
     """
     if isinstance(pdf_source, str):
         ext = os.path.splitext(pdf_source)[1].lower()
@@ -34,25 +56,53 @@ def extract_text(pdf_source: str | bytes) -> str:
             )
         if not os.path.exists(pdf_source):
             raise FileNotFoundError(f"File not found: '{pdf_source}'")
+        with open(pdf_source, "rb") as f:
+            raw_bytes = f.read()
         doc = fitz.open(pdf_source)
     else:
-        # bytes path — used by the API (uploaded file content)
-        doc = fitz.open(stream=pdf_source, filetype="pdf")
+        raw_bytes = pdf_source
+        doc       = fitz.open(stream=pdf_source, filetype="pdf")
+
+    return doc, raw_bytes
+
+
+# ── Public entry point ───────────────────────────────────────────────────────
+
+def extract_text(pdf_source: str | bytes) -> str:
+    """
+    Extract all text from a PDF, routing automatically:
+
+      Text PDF  (avg >= 100 chars/page) → PyMuPDF direct extraction
+      Handwritten (avg < 100 chars/page) → Groq LLM vision OCR
+
+    Args:
+        pdf_source: File path (str) or raw PDF bytes (bytes).
+                    Bytes mode is used by the FastAPI endpoint.
+
+    Raises:
+        ValueError:       Non-PDF extension, empty PDF, page-count over OCR limit,
+                          or LLM returned empty transcription.
+        FileNotFoundError: Path not found (path mode only).
+        EnvironmentError: GROQ_API_KEY missing (handwritten path only).
+        RuntimeError:     Vision API call failed after 3 retries (handwritten path only).
+    """
+    doc, raw_bytes = _open_doc(pdf_source)
 
     pages = list(doc)
-
     if not pages:
         raise ValueError("PDF has no pages.")
 
-    full_text = ""
-    for page in pages:
-        full_text += page.get_text()
+    pdf_type = classify_pdf(doc)
 
-    avg_chars = len(full_text) / len(pages)
-    if avg_chars < _MIN_CHARS_PER_PAGE:
+    if pdf_type == "text":
+        return _extract_text_pdf(doc)
+
+    # ── Handwritten path ─────────────────────────────────────────────────────
+    if len(pages) > _MAX_OCR_PAGES:
         raise ValueError(
-            "This PDF appears to be handwritten or scanned (very little embedded text). "
-            "Please try a typed/digital PDF. Full OCR support is coming in a later version."
+            f"Handwritten PDFs are limited to {_MAX_OCR_PAGES} pages "
+            f"(your file has {len(pages)} pages). "
+            "Please split it into smaller sections and re-upload each part."
         )
 
-    return full_text
+    return ocr_pdf(raw_bytes)

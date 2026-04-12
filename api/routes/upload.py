@@ -73,7 +73,7 @@ async def upload_pdf(
     request: Request,
     file: Annotated[
         UploadFile,
-        File(description="A typed/digital PDF file. Scanned or handwritten PDFs are not supported."),
+        File(description="A PDF file — typed or handwritten. Handwritten PDFs are processed via LLM vision OCR (max 5 pages)."),
     ],
     title: Annotated[
         str | None,
@@ -89,7 +89,9 @@ async def upload_pdf(
 
     **Pipeline steps** (run server-side):
     1. Validate the file is a `.pdf`
-    2. Extract embedded text — rejects handwritten/scanned PDFs
+    2. Classify PDF — text or handwritten (avg chars/page heuristic)
+       - Text PDF      → PyMuPDF direct extraction (fast, free)
+       - Handwritten   → Groq LLM vision OCR, max 5 pages
     3. Split text into overlapping chunks
     4. Call Groq LLM to generate up to 5 cards per chunk
        *(transient API errors are retried up to 3 times with exponential backoff)*
@@ -180,47 +182,68 @@ async def upload_pdf(
         # a request from waiting in the queue longer than queue_wait_timeout.
         semaphore: asyncio.Semaphore = request.app.state.semaphore
         executor = request.app.state.executor
-        timeout: float = request.app.state.queue_wait_timeout
+        queue_timeout: float    = request.app.state.queue_wait_timeout
+        pipeline_timeout: float = request.app.state.pipeline_exec_timeout
 
         t_queued = time.perf_counter()
         logger.info(
             f"[{req_id}] Waiting for pipeline slot "
-            f"(slots_free={semaphore._value}, timeout={timeout}s)"
+            f"(slots_free={semaphore._value}, queue_timeout={queue_timeout}s)"
         )
 
+        # ── Phase A: acquire a pipeline slot (queue wait only) ────────────
         try:
-            async with asyncio.timeout(timeout):
-                async with semaphore:
-                    wait_s = time.perf_counter() - t_queued
-                    logger.info(f"[{req_id}] Pipeline started (queued for {wait_s:.2f}s)")
-                    t_start = time.perf_counter()
-
-                    loop = asyncio.get_event_loop()
-                    try:
-                        _generate = functools.partial(generate_deck, chunks, user_context=user_context)
-                        cards = await loop.run_in_executor(executor, _generate)
-                    except EnvironmentError as e:
-                        logger.error(f"[{req_id}] 500 Server misconfiguration — {e}")
-                        raise HTTPException(status_code=500, detail=str(e))
-
-                    pipeline_s = time.perf_counter() - t_start
-                    logger.info(
-                        f"[{req_id}] Pipeline done: {len(cards)} cards in {pipeline_s:.2f}s"
-                    )
-
+            async with asyncio.timeout(queue_timeout):
+                await semaphore.acquire()
         except asyncio.TimeoutError:
             waited = time.perf_counter() - t_queued
             logger.warning(
-                f"[{req_id}] 503 Timeout — waited {waited:.1f}s for a pipeline slot "
+                f"[{req_id}] 503 Queue timeout — waited {waited:.1f}s for a pipeline slot "
                 f"(slots_free={semaphore._value})"
             )
             raise HTTPException(
                 status_code=503,
                 detail=(
-                    f"Server is busy. Your request waited {waited:.0f}s for a pipeline slot. "
+                    f"Server is busy. Your request waited {waited:.0f}s for a free pipeline slot. "
                     "Try again shortly."
                 ),
             )
+
+        # ── Phase B: run the pipeline (LLM calls, retries) ───────────────
+        wait_s = time.perf_counter() - t_queued
+        logger.info(f"[{req_id}] Pipeline started (queued for {wait_s:.2f}s)")
+        t_start = time.perf_counter()
+
+        try:
+            loop = asyncio.get_event_loop()
+            try:
+                async with asyncio.timeout(pipeline_timeout):
+                    _generate = functools.partial(generate_deck, chunks, user_context=user_context)
+                    cards = await loop.run_in_executor(executor, _generate)
+            except asyncio.TimeoutError:
+                elapsed = time.perf_counter() - t_start
+                logger.warning(
+                    f"[{req_id}] 503 Pipeline timeout after {elapsed:.1f}s "
+                    f"(limit={pipeline_timeout}s) — LLM calls too slow"
+                )
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        f"Card generation timed out after {elapsed:.0f}s. "
+                        "The LLM is taking too long — please try again."
+                    ),
+                )
+            except EnvironmentError as e:
+                logger.error(f"[{req_id}] 500 Server misconfiguration — {e}")
+                raise HTTPException(status_code=500, detail=str(e))
+
+            pipeline_s = time.perf_counter() - t_start
+            logger.info(
+                f"[{req_id}] Pipeline done: {len(cards)} cards in {pipeline_s:.2f}s"
+            )
+        finally:
+            # Always release — even if an exception was raised above
+            semaphore.release()
 
         # ── 5. Post-processing + response ──────────────────────────────────
         if not cards:

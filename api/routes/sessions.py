@@ -11,6 +11,10 @@ from db.decks import get_deck_with_cards
 from srs.queue import build_session_queue
 from srs.scheduler import apply_review
 
+# Column name used for the retention timestamp filter.
+# Supabase auto-populates `created_at` on insert for session_reviews.
+_REVIEW_TIMESTAMP_COL = "created_at"
+
 router = APIRouter(prefix="/sessions", tags=["Sessions"])
 logger = logging.getLogger("lilyflashcard.sessions")
 
@@ -58,28 +62,42 @@ async def start_session(
         if existing:
             sessions_db.end_session(client, existing["id"], user_id)
 
+    # Fetch shared inputs used by both resume and fresh paths
+    fsrs_states   = reviews_db.get_deck_states(client, user_id, body.deck_id)
+    hard_card_ids = sessions_db.get_recent_hard_card_ids(client, user_id, body.deck_id, n=3)
+    retention_pct = sessions_db.get_deck_retention(client, user_id, body.deck_id)
+
+    logger.info(
+        f"[{user_id[:8]}] deck={body.deck_id[:8]} "
+        f"retention={retention_pct}% hard_pool={len(hard_card_ids)}"
+    )
+
     # Resume an existing incomplete session rather than starting a duplicate
     active = sessions_db.get_active_session(client, user_id, body.deck_id)
     if active:
         already_reviewed = set(
             sessions_db.get_reviewed_card_ids_in_session(client, active["id"])
         )
-        fsrs_states  = reviews_db.get_deck_states(client, user_id, body.deck_id)
-        recent_ids   = sessions_db.get_recent_reviewed_card_ids(client, user_id, body.deck_id, n=3)
-        full_queue   = build_session_queue(deck["cards"], fsrs_states, recent_ids)
+        full_queue = build_session_queue(
+            deck["cards"], fsrs_states, hard_card_ids, retention_pct
+        )
         # Filter out cards already reviewed in this session
-        queue        = [c for c in full_queue if c["id"] not in already_reviewed]
-        session_id   = active["id"]
-        is_resumed   = True
+        queue      = [c for c in full_queue if c["id"] not in already_reviewed]
+        session_id = active["id"]
+        is_resumed = True
         logger.info(f"[{user_id[:8]}] Resumed session {session_id[:8]} — {len(queue)} cards remaining")
     else:
-        fsrs_states  = reviews_db.get_deck_states(client, user_id, body.deck_id)
-        recent_ids   = sessions_db.get_recent_reviewed_card_ids(client, user_id, body.deck_id, n=3)
-        queue        = build_session_queue(deck["cards"], fsrs_states, recent_ids)
-        session      = sessions_db.create_session(client, user_id, body.deck_id)
-        session_id   = session["id"]
-        is_resumed   = False
-        logger.info(f"[{user_id[:8]}] Session {session_id[:8]} started — {len(queue)} cards queued")
+        queue      = build_session_queue(
+            deck["cards"], fsrs_states, hard_card_ids, retention_pct
+        )
+        session    = sessions_db.create_session(client, user_id, body.deck_id)
+        session_id = session["id"]
+        is_resumed = False
+        bonus_count = sum(1 for c in queue if c["is_historical"])
+        logger.info(
+            f"[{user_id[:8]}] Session {session_id[:8]} started — "
+            f"{len(queue)} cards ({bonus_count} bonus)"
+        )
 
     _streak_res = (
         client.table("user_streaks")

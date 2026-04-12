@@ -94,15 +94,14 @@ def end_session(client: Client, session_id: str, user_id: str) -> dict:
     return {"cards_reviewed": cards_reviewed, "points_earned": points_earned}
 
 
-def get_recent_reviewed_card_ids(
+def _get_recent_session_ids(
     client: Client,
     user_id: str,
     deck_id: str,
-    n: int = 3,
+    n: int,
 ) -> list[str]:
-    # Returns card IDs from the last n completed sessions for this deck.
-    # Used by the queue builder to pick historical cards for injection.
-    sessions_result = (
+    """Return IDs of the last n completed sessions for this user+deck."""
+    result = (
         client.table("sessions")
         .select("id")
         .eq("user_id", user_id)
@@ -112,18 +111,63 @@ def get_recent_reviewed_card_ids(
         .limit(n)
         .execute()
     )
-    session_ids = [s["id"] for s in sessions_result.data]
+    return [s["id"] for s in result.data]
+
+
+def get_recent_hard_card_ids(
+    client: Client,
+    user_id: str,
+    deck_id: str,
+    n: int = 3,
+) -> list[str]:
+    """
+    Return card IDs rated Again or Hard (grade <= 2) in the last n sessions.
+    These are the only candidates for bonus card injection — cards the user
+    genuinely struggled with, not random recently-seen cards.
+    """
+    session_ids = _get_recent_session_ids(client, user_id, deck_id, n)
     if not session_ids:
         return []
 
-    reviews_result = (
+    result = (
         client.table("session_reviews")
         .select("card_id")
         .in_("session_id", session_ids)
+        .lte("grade", 2)          # Again (1) or Hard (2) only
         .execute()
     )
-    # Deduplicate — same card may appear across multiple sessions
-    return list({r["card_id"] for r in reviews_result.data})
+    # Deduplicate — same hard card can appear across multiple sessions
+    return list({r["card_id"] for r in result.data})
+
+
+def get_deck_retention(
+    client: Client,
+    user_id: str,
+    deck_id: str,
+    days: int = 30,
+) -> float:
+    """
+    Compute retention rate (0–100) for this deck over the last N days.
+    A review is correct if grade >= 3 (Good or Easy).
+    Returns 75.0 as a neutral default when the user has no review history yet.
+    """
+    from datetime import datetime, timedelta, timezone
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+
+    result = (
+        client.table("session_reviews")
+        .select("grade")
+        .eq("user_id", user_id)
+        .eq("deck_id", deck_id)
+        .gte("created_at", cutoff)
+        .execute()
+    )
+    reviews = result.data
+    if not reviews:
+        return 75.0  # no history → neutral; don't flood a brand-new user with bonus cards
+
+    correct = sum(1 for r in reviews if r["grade"] >= 3)
+    return round(correct / len(reviews) * 100, 1)
 
 
 def update_streak_and_points(

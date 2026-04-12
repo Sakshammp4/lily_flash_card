@@ -28,9 +28,13 @@ PIPELINE_CONCURRENCY = 10
 # Prevents unbounded memory growth at extreme traffic (e.g. 100 req/s burst).
 MAX_PENDING = 50
 
-# Seconds a request will wait for a pipeline slot before giving up with 503.
-# Prevents requests from hanging indefinitely when the queue is deep.
+# Seconds a request will wait to *acquire* a pipeline slot before giving up with 503.
+# Only covers queue time — not pipeline execution time.
 QUEUE_WAIT_TIMEOUT = 30.0
+
+# Seconds the pipeline itself (LLM calls + retries) is allowed to run once started.
+# OCR + card generation with rate-limit retries can easily take 60-90 s.
+PIPELINE_EXEC_TIMEOUT = 120.0
 # ───────────────────────────────────────────────────────────────────────────
 
 
@@ -55,6 +59,7 @@ async def lifespan(app: FastAPI):
     app.state.executor = ThreadPoolExecutor(max_workers=PIPELINE_CONCURRENCY)
     app.state.pending = 0
     app.state.queue_wait_timeout = QUEUE_WAIT_TIMEOUT
+    app.state.pipeline_exec_timeout = PIPELINE_EXEC_TIMEOUT
     yield
     app.state.executor.shutdown(wait=False)
     logger.info("LilyFlashCard API shut down.")

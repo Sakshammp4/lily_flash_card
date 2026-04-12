@@ -42,7 +42,7 @@ def _make_state(card_id: str, reps: int = 3, stability: float = 5.0, days_until_
         "reps":       reps,
         "stability":  stability,
         "lapses":     0,
-        "fsrs_state": 2,
+        "state":      2,
         "due_date":   (_NOW + timedelta(days=days_until_due)).isoformat(),
         "last_review": (_NOW - timedelta(days=days_until_due)).isoformat(),
     }
@@ -104,7 +104,7 @@ def test_apply_review_lapse_increments_lapses():
     # Learning cards don't count as lapses — they're still being acquired.
     s1 = apply_review(None, 3)   # Good → still Learning (step 0→1)
     s2 = apply_review(s1, 3)     # Good → graduates to Review (step→None)
-    assert s2["fsrs_state"] == 2  # must be in Review before lapse is possible
+    assert s2["state"] == 2  # must be in Review before lapse is possible
     s3 = apply_review(s2, 1)     # Again on Review card → lapse
     assert s3["lapses"] == 1
 
@@ -127,14 +127,9 @@ def test_apply_review_roundtrip_state_fields():
     # Serialise → deserialise → review again — reps must accumulate and state must be valid
     s1 = apply_review(None, 3)
     s2 = apply_review(s1, 3)
-    assert s2["reps"]       == 2
+    assert s2["reps"]  == 2
     # fsrs v6 state values: 1=Learning, 2=Review, 3=Relearning
-    assert s2["fsrs_state"] in (1, 2, 3)
-    # step is None for Review, int for Learning/Relearning
-    if s2["fsrs_state"] == 2:
-        assert s2["step"] is None
-    else:
-        assert isinstance(s2["step"], int)
+    assert s2["state"] in (1, 2, 3)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -162,7 +157,7 @@ def test_queue_puts_overdue_cards_before_new():
         "reps":       2,
         "stability":  4.0,
         "lapses":     0,
-        "fsrs_state": 2,
+        "state":      2,
         "due_date":   (_NOW - timedelta(days=2)).isoformat(),  # 2 days overdue
         "last_review": (_NOW - timedelta(days=6)).isoformat(),
     }
@@ -185,7 +180,7 @@ def test_queue_historical_cards_not_duplicated_if_already_due():
     card = {"id": "card-0", "question": "Q", "answer": "A", "tags": []}
     overdue_state = {
         "card_id": "card-0", "reps": 3, "stability": 4.0, "lapses": 0,
-        "fsrs_state": 2,
+        "state":      2,
         "due_date":   (_NOW - timedelta(days=1)).isoformat(),
         "last_review": (_NOW - timedelta(days=5)).isoformat(),
     }

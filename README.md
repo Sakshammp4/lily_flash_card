@@ -1,563 +1,245 @@
 <div align="center">
 
-# 🌸 LilyFlashCard
+<br/>
 
-### *Turn any PDF into a smart flashcard deck — powered by LLM, built for deep learning*
+# 🌸 LilyFlash
 
-[![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+### *Drop your notes. Get a full deck. Actually remember what you study.*
+
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-lily--flash--card.vercel.app-D4A017?style=for-the-badge&logo=vercel&logoColor=white)](https://lily-flash-card.vercel.app)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Groq](https://img.shields.io/badge/Groq-LLM-F55036?style=for-the-badge&logo=groq&logoColor=white)](https://groq.com)
 [![Supabase](https://img.shields.io/badge/Supabase-Database-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
-[![Next.js](https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org)
+
+<br/>
+
+<img src="screenshots/landing.png" alt="LilyFlash Landing Page" width="100%" style="border-radius:12px; border: 2px solid #111;"/>
+
+> **The landing page.** Clean brutalist design — no fluff, just a clear promise: upload a PDF, get a smart flashcard deck in seconds.
+
+<br/>
 
 </div>
 
 ---
 
-## 🤔 What Even Is This?
+## What Is This?
 
-Most flashcard apps are boring. You make cards, you review cards, nothing changes, you forget stuff anyway.
+Most students study the wrong way. They re-read notes, highlight text, and then sit down for an exam and blank out. That's not a motivation problem — it's a memory problem.
 
-LilyFlashCard works differently. You upload your notes as a PDF. The AI reads them and **makes the cards for you** — not just question and answer, but with a real example, an analogy that actually makes sense, a hint when you're stuck, and the most common mistake students make on that topic.
+**LilyFlash fixes that.**
 
-Then — and this is the part that actually matters — **it watches how you perform** and decides what to show you next. Cards you find easy? You won't see them for weeks. Cards you keep forgetting? They come back tomorrow. And when you mess up a card badly, it doesn't just reschedule it — it secretly brings it back as a "bonus card" in your next session, disguised in the queue, worth double points.
+You upload any PDF — class notes, a textbook chapter, a study guide. The AI reads it, pulls out the key concepts, and builds a full flashcard deck automatically. Every card comes with an answer, a hint for when you're stuck, a real-world example, and the most common mistake students make on that topic.
 
-That's the whole idea. Less time reviewing stuff you already know. More time on the stuff that's actually slipping away.
+Then, the app tracks how well you're doing. Cards you find easy? You won't see them for two weeks. Cards you keep forgetting? They come back tomorrow. And when you badly mess up a card, it secretly sneaks back into your next session as a bonus round worth double points.
 
----
-
-## 🆚 Why Not Just Use Anki?
-
-| Regular flashcard app | 🌸 LilyFlashCard |
-|---|---|
-| You make every card yourself | Upload PDF → cards appear automatically |
-| Just question + answer | Question + Answer + Example + Analogy + Hint + Common Mistake |
-| Same schedule for everyone | Schedule changes based on *your* actual performance |
-| You study everything every day | You only study what your brain is about to forget |
-| Forget a card? It's just... there again | Hard cards come back as bonus cards with 2× points |
-| No feedback on how you're doing | Retention %, streak, weakest topics — all tracked |
-| Same number of review cards always | More reinforcement when you're struggling, less when you're not |
+That's it. Upload notes → study smart → actually remember things.
 
 ---
 
-## 🧠 How the Brain Science Part Works
+## Product Screenshots
 
-> This is the part worth understanding. Everything else is just engineering on top of this.
+<br/>
 
-### The FSRS Algorithm — What It Actually Does
+### The Dashboard
 
-The app uses a library called **FSRS** (Free Spaced Repetition Scheduler). Here's what it does, explained like a human:
+<div align="center">
+<img src="screenshots/dashboard.png" alt="LilyFlash Dashboard" width="90%" style="border-radius:12px; border: 2px solid #111; box-shadow: 6px 6px 0 #111;"/>
+</div>
 
-Imagine your memory of a card as a leaky bucket. The water level is how well you remember it. Over time, the water leaks out — you forget. The rate of leaking depends on how well you knew it last time.
+<br/>
 
-FSRS tracks two numbers per card:
-
-- **Stability** — how long before the bucket empties (how long you'll remember it)
-- **Difficulty** — how hard this card is for you specifically (not in general — for *you*)
-
-Every time you rate a card, FSRS updates both numbers and calculates the next date to show it.
-
-```
-You rate "Easy"  →  stability goes UP a lot  →  see it in 3 weeks
-You rate "Good"  →  stability goes UP a bit  →  see it in 4 days
-You rate "Hard"  →  stability barely moves   →  see it tomorrow
-You rate "Again" →  stability RESETS          →  see it in 1 day, difficulty increases
-```
-
-**That's all FSRS does.** One job: given your rating history, calculate the next due date.
-
-Everything else — the bonus cards, the dynamic counts, the points — that's all custom logic built on top.
+Your command centre. At a glance you can see your **day streak** (how many consecutive days you've studied), **total points** earned, your **retention rate** (how well you're actually remembering things), and **cards reviewed this week**. Below that, weakest and strongest topics are surfaced automatically — no manual tracking needed.
 
 ---
 
-## 📅 The Full Journey — Session by Session
+### The Deck View
 
-Let's walk through exactly what happens when a real student uses this app.
+<div align="center">
+<img src="screenshots/deck.png" alt="LilyFlash Deck View" width="90%" style="border-radius:12px; border: 2px solid #111; box-shadow: 6px 6px 0 #111;"/>
+</div>
 
----
+<br/>
 
-### 🆕 Student uploads their first PDF
-
-```
-Student uploads: "Chemical Reactions — Class 10 Notes.pdf"
-
-The pipeline runs:
-  1. Read the PDF text
-  2. Split into chunks
-  3. Send each chunk to the LLM
-  4. LLM generates cards from each chunk
-  5. Remove duplicate cards
-  6. Save 8 cards to database
-
-All 8 cards start with:
-  reps = 0         (never reviewed)
-  due_date = null  (not scheduled yet)
-  stability = null
-  difficulty = null
-```
+Each deck shows all its flashcards listed by topic tags and difficulty level (**Easy / Medium / Hard**). Cards are colour-coded so you can immediately see what's overdue, what's new, and what you're strongest on. The **Chat With Your Notes** panel lives right here — ask anything about your deck content and the AI answers from your actual PDF.
 
 ---
 
-### 📚 Session 1 — First time ever studying
+### Studying Cards
+
+<div align="center">
+<img src="screenshots/cards.png" alt="LilyFlash Card Study View" width="90%" style="border-radius:12px; border: 2px solid #111; box-shadow: 6px 6px 0 #111;"/>
+</div>
+
+<br/>
+
+This is where memory gets built. The card shows a question — you think about it, then reveal the answer. Below the answer you'll see a **Hint** (nudges you without giving it away) and an **Example** (makes it concrete). Then you rate yourself honestly:
+
+| Button | What it means | What happens next |
+|--------|--------------|-------------------|
+| **Again** | I had no idea | Comes back in this session |
+| **Hard** | I kind of knew it | Back in 1–2 days |
+| **Good** | I knew it | Back in ~4 days |
+| **Easy** | Too easy for me | Back in 1–2 weeks |
+
+The FSRS algorithm uses your rating to compute exactly when this card should reappear. You earn **10 points** for a correct answer, **20 points** for nailing a bonus card.
+
+---
+
+### Chat With Your Notes
+
+<div align="center">
+<img src="screenshots/chat.png" alt="LilyFlash Chat With Notes" width="90%" style="border-radius:12px; border: 2px solid #111; box-shadow: 6px 6px 0 #111;"/>
+</div>
+
+<br/>
+
+Every deck gets its own AI tutor — trained exclusively on the PDF you uploaded. Ask it to explain a concept in simpler terms, connect two ideas, or give you more examples. It only answers from your actual notes, so you stay grounded in the material. It's not a general chatbot; it's a tutor that has literally read your notes.
+
+---
+
+## How It Actually Works (Simple Version)
 
 ```
-Queue builder checks:
-  ✓ Due cards today   →  0  (none scheduled yet)
-  ✓ New cards         →  8  (all of them, never seen)
-  ✓ Hard bonus cards  →  0  (no history, nothing to pull from)
-
-Queue = all 8 new cards
-```
-
-The student goes through each card and rates it. After the session:
-
-```
-Card A  →  "Easy"   →  FSRS sets due date: 15 days from now
-Card B  →  "Good"   →  FSRS sets due date: 4 days from now
-Card C  →  "Hard"   →  FSRS sets due date: 2 days from now
-Card D  →  "Again"  →  FSRS sets due date: 1 day from now   ← struggled
-Card E  →  "Good"   →  FSRS sets due date: 5 days from now
-Card F  →  "Hard"   →  FSRS sets due date: 2 days from now   ← struggled
-Card G  →  "Easy"   →  FSRS sets due date: 12 days from now
-Card H  →  "Good"   →  FSRS sets due date: 4 days from now
-
-Points earned:
-  Again/Hard = 0 points   (struggling doesn't get rewarded)
-  Good/Easy  = +10 points each
-  Total this session: 50 points
-
-Streak: Day 1 ✓
-Current retention: not enough data yet → defaults to 75%
-Hard card pool: [Card D, Card F]  (grade ≤ 2 = "hard")
+You upload a PDF
+        ↓
+AI extracts the text (handles handwritten notes via OCR too)
+        ↓
+Text is split into chunks — one topic per chunk
+        ↓
+For each chunk, the LLM generates flashcards with:
+  • Question   • Answer   • Hint   • Example   • Common Mistake
+        ↓
+Cards are deduplicated (no near-identical questions)
+        ↓
+Cards are stored in your deck in Supabase
+        ↓
+── Study session ──
+        ↓
+You rate each card: Again / Hard / Good / Easy
+        ↓
+FSRS algorithm computes the next review date for each card
+        ↓
+Hard cards from last 3 sessions are secretly added as bonus rounds
+        ↓
+Your retention % adjusts how many bonus cards appear
+        ↓
+Streak + points updated when session ends
 ```
 
 ---
 
-### 📚 Session 2 — Next day
-
-```
-Queue builder checks:
-  ✓ Due today:        Card D (1 day), Card C (overdue), Card F (overdue)
-  ✓ New cards:        0  (all 8 already reviewed)
-  ✓ Hard card pool:   [Card D, Card F]
-  ✓ But D and F are already in the due queue
-    → deduplication removes them from bonus pool
-  ✓ Bonus cards:      0  (hard pool empty after removing already-due)
-
-Queue = [Card D, Card C, Card F]   ← 3 cards, all due
-
-Student rates again → FSRS recalculates due dates
-If Card D gets "Good" this time → stability improves, due in 3 days
-If Card F gets "Again" again → difficulty increases, due in 1 day again
-```
-
----
-
-### 📚 Session 3 — Three days later
-
-```
-Queue builder checks:
-  ✓ Due today:        Card B (4d), Card H (4d), Card E (overdue)
-  ✓ New cards:        0
-  ✓ Hard card pool from Sessions 1+2:  [Card C, Card F]
-    (Card D improved to "Good" in Session 2 → no longer hard)
-  ✓ Retention so far: 62%
-    → _bonus_count(62%) = 2 bonus cards
-
-Queue = [Card B, Card H, Card E]      ← 3 due cards
-      + [Card C, Card F]              ← 2 bonus cards (hard ones, injected at random positions)
-
-Total = 5 cards
-
-Card C and F show up with "BONUS CARD 🔥" badge
-If student gets them right → +20 points each (2× because they struggled before)
-```
-
----
-
-### 📚 Session 4+ — As retention changes
-
-```
-Scenario A: Student is doing well
-  Retention = 82%  →  bonus count = 1
-  Only 1 hard card injected per session
-  Student is acing it — no need to flood them with old mistakes
-
-Scenario B: Student is struggling
-  Retention = 35%  →  bonus count = 4
-  4 hard cards injected per session
-  Student needs more reinforcement — app gives more repetition automatically
-
-The system self-adjusts. Student doesn't configure anything.
-```
-
----
-
-### 🗂️ What happens when a new PDF is uploaded later
-
-```
-Student uploads a second PDF → 10 more new cards
-
-Session queue:
-  ✓ Due cards from old deck: 2
-  ✓ New cards from new PDF:  10  (capped at 10)
-  ✓ Hard bonus cards:        2   (from recent sessions, retention=70%)
-
-Total = 14 cards
-
-Hard bonus cards are spliced in at random positions in the queue
-so it doesn't feel like "okay now the review section starts"
-```
-
----
-
-## 🏗️ Who Does What — The Clean Separation
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│  🔬 FSRS LIBRARY  (srs/scheduler.py)                           │
-│                                                                 │
-│  One job: calculate the next due date for a single card         │
-│                                                                 │
-│  Input:   card's history + today's rating (1=Again, 4=Easy)    │
-│  Output:  new due date + updated stability + updated difficulty │
-│                                                                 │
-│  Does NOT know about: sessions, users, queues, points           │
-└─────────────────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────────┐
-│  📋 QUEUE BUILDER  (srs/queue.py)                               │
-│                                                                 │
-│  One job: decide which cards go into today's session            │
-│                                                                 │
-│  Layer 1 — Due/overdue cards     (no cap, sorted oldest first)  │
-│  Layer 2 — New cards             (max 10 per session)           │
-│  Layer 3 — Hard bonus cards      (1–4, based on retention %)    │
-│                                                                 │
-│  Hard cards = grade ≤ 2 in any of the last 3 sessions          │
-│  Deduplication = hard cards already in due queue are skipped   │
-└─────────────────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────────┐
-│  🎯 DYNAMIC BONUS ENGINE  (srs/queue.py → _bonus_count)         │
-│                                                                 │
-│  Retention ≥ 80%  →  1 bonus card   (doing great, light touch) │
-│  Retention 60–79% →  2 bonus cards  (solid, small reinforcement)│
-│  Retention 40–59% →  3 bonus cards  (shaky, needs more review) │
-│  Retention  < 40% →  4 bonus cards  (struggling, double down)  │
-│                                                                 │
-│  Student never sees this number. It just happens automatically. │
-└─────────────────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────────┐
-│  💰 POINTS ENGINE  (api/routes/sessions.py)                     │
-│                                                                 │
-│  Again / Hard        →   0 points  (no reward for struggling)   │
-│  Good  / Easy        →  10 points  (correct answer rewarded)    │
-│  Bonus card correct  →  20 points  (2× for remembering old hard)│
-│                                                                 │
-│  Accumulated across sessions. Shown on dashboard.               │
-└─────────────────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────────┐
-│  📊 RETENTION TRACKER  (db/sessions.py → get_deck_retention)    │
-│                                                                 │
-│  Formula: correct answers / total answers × 100                 │
-│  Window:  last 30 days of reviews                               │
-│  Default: 75% for brand-new users (neutral, not penalizing)     │
-│                                                                 │
-│  This number drives the bonus count above.                      │
-│  It's also shown to the student on the dashboard.               │
-└─────────────────────────────────────────────────────────────────┘
-```
-
----
-
-## 🔄 The Full Upload-to-Card Pipeline
-
-```
-PDF uploaded by student
-        │
-        ▼
-┌───────────────────┐
-│  classify_pdf()   │  ← Does this PDF have embedded text?
-└───────────────────┘
-        │
-   ┌────┴────┐
-   │         │
-TEXT PDF   HANDWRITTEN PDF
-   │         │
-   ▼         ▼
-PyMuPDF   Render pages → PNG
-extract   Send to Groq Vision LLM (llama-4-scout)
-text      LLM transcribes handwriting → text
-   │         │   (max 5 pages, model limit)
-   └────┬────┘
-        │
-        ▼
-┌───────────────────┐
-│   chunk_text()    │  ← Split into ~1000 char overlapping windows
-└───────────────────┘
-        │
-        ▼
-┌───────────────────┐
-│  generate_deck()  │  ← Groq LLM reads each chunk
-│                   │    generates 1-5 cards per chunk
-│                   │    retries 3× on rate limit
-└───────────────────┘
-        │
-        ▼
-┌───────────────────┐
-│  deduplicate()    │  ← Remove near-identical cards (≥85% similar)
-└───────────────────┘
-        │
-        ▼
-  Deck saved to Supabase
-  Student redirected to deck page
-```
-
----
-
-## ⚙️ Setup
+## Setup
 
 ### Prerequisites
 
+- Node.js 20+
 - Python 3.11+
-- A [Groq API key](https://console.groq.com/) — free tier works fine
+- [Groq API key](https://console.groq.com/) — free tier works
+- [Supabase](https://supabase.com/) project — free tier works
+- [Pinecone](https://www.pinecone.io/) index — for the RAG chat feature
 
-### Install
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Backend (FastAPI)
 
 ```bash
+# 1. Clone the repo
+git clone https://github.com/Sakshammp4/lily_flash_card.git
+cd lily_flash_card
+
+# 2. Create a virtual environment and install deps
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+# 3. Set your environment variables
 cp .env.example .env
-# Add your GROQ_API_KEY to .env
+# Fill in: GROQ_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_KEY,
+#          PINECONE_API_KEY, PINECONE_INDEX
+
+# 4. Start the API
+uvicorn api.main:app --reload --port 8000
 ```
 
-You can also set `MODEL_NAME` in `.env` to override the default card generation model (`openai/gpt-oss-20b`).
+API docs available at `http://localhost:8000/docs`
 
-## 🚀 Running the API
+---
 
-| URL | What it is |
-|---|---|
-| `http://localhost:8000` | API base |
-| `http://localhost:8000/docs` | Interactive Swagger UI |
-| `http://localhost:8000/health` | Health check + free pipeline slots |
+### Frontend (Next.js)
 
 ```bash
-# Kill the server
-lsof -ti :8000 | xargs kill -9
+# From the same repo root
+npm install
 
-# Upload a PDF
-curl -X POST http://localhost:8000/upload \
-  -F "file=@your_notes.pdf" \
-  -F "title=My Deck"
+# Set the backend URL
+echo "NEXT_PUBLIC_API_URL=http://localhost:8000" > .env.local
+
+# Start the dev server
+npm run dev
 ```
+
+Open `http://localhost:3000`
 
 ---
 
-## 🚂 Deploy on Railway
+### Deploy
 
-Railway auto-detects the `railway.toml` at the repo root — no extra configuration needed in the dashboard.
+| Service | What it hosts | Config file |
+|---------|--------------|-------------|
+| **Railway** | Python FastAPI backend | `railway.toml` |
+| **Vercel** | Next.js frontend | `vercel.json` |
 
-**Start command** (already set in `railway.toml`):
-```
-uvicorn api.main:app --host 0.0.0.0 --port $PORT
-```
-Railway injects `$PORT` automatically. Never hardcode a port.
-
-**Required environment variables** — set these in Railway → *Variables*:
-
-| Variable | Description |
-|---|---|
-| `GROQ_API_KEY` | Your Groq API key (card generation + OCR) |
-| `SUPABASE_URL` | Your Supabase project URL |
-| `SUPABASE_SERVICE_KEY` | Supabase service role key (not the anon key) |
-| `PINECONE_API_KEY` | Pinecone API key (RAG chat) |
-| `PINECONE_INDEX` | Pinecone index name |
-| `MODEL_NAME` | *(optional)* Override card generation model, default `openai/gpt-oss-20b` |
-
-**Deploy steps:**
-1. Push this repo to GitHub
-2. In Railway: *New Project → Deploy from GitHub repo*
-3. Select `flashcard-engine/` (or root if single repo)
-4. Add all env vars above
-5. Railway builds with Nixpacks and starts the API — done
-
-Health check endpoint: `GET /health` — use this as the Railway health check URL.
+Set `NEXT_PUBLIC_API_URL` in Vercel to your Railway backend URL.
 
 ---
 
-## 🧪 Running Tests
+## Tech Stack
 
-```bash
-# All unit + integration tests
-python -m pytest tests/test_pipeline.py tests/test_api.py tests/test_srs.py tests/test_ocr.py -v
-
-# Concurrency stress test
-python tests/stress_test.py
-```
-
-No API calls or real PDFs needed — everything is mocked.
-
-**Current test count: 50 tests, 0 failures.**
-
----
-
-## 🌐 API Reference
-
-### POST `/upload`
-
-| Field | Required | Description |
-|---|---|---|
-| `file` | ✅ | PDF file — typed or handwritten (max 5 pages for handwritten) |
-| `title` | ❌ | Deck title. If omitted, AI generates one from the content. |
-
-| Code | Meaning |
-|---|---|
-| `200` | Deck generated successfully |
-| `400` | Non-PDF file, corrupt bytes, or OCR returned empty |
-| `422` | Valid PDF but LLM produced zero cards |
-| `500` | Missing `GROQ_API_KEY` |
-| `503` | Server busy (queue full) or pipeline timed out after 120s |
-
-### GET `/sessions/start`
-
-Builds the session queue for a deck. Returns ordered card list with `is_historical` flag on bonus cards.
-
-### POST `/sessions/{id}/review`
-
-Submit a rating (1–4) for a card. Returns `points_earned` and `next_due` date.
-
-### POST `/sessions/{id}/end`
-
-Close a session. Updates streak, total points, and retention stats.
+| Layer | Tech | Why |
+|-------|------|-----|
+| Frontend | Next.js 16 + Tailwind v4 | App Router, fast builds, great DX |
+| Backend | FastAPI + Python 3.11 | Async, fast, great for AI pipelines |
+| LLM | Groq (llama / openai models) | Fast inference, generous free tier |
+| OCR | Groq Vision (llama-4-scout) | Handles handwritten PDF notes |
+| Memory algorithm | FSRS v6 | State-of-the-art spaced repetition |
+| Database | Supabase (Postgres) | Auth + storage in one place |
+| Vector DB | Pinecone | RAG chat — answers from your PDF |
+| Hosting | Vercel + Railway | Frontend + backend separately, both free tiers |
 
 ---
 
-## 🔒 Reliability & Concurrency
+## Features
 
-| Concern | What happens |
-|---|---|
-| Multiple uploads at once | Up to **10 pipelines** run in parallel, rest queue transparently |
-| Queue overflow | **503** when more than 50 requests are in-flight |
-| Queue wait too long | **503** after 30s waiting for a slot |
-| Pipeline takes too long | **503** after 120s of LLM execution (separate from queue wait) |
-| Groq rate limit (429) | **Auto-retried 3×** with exponential backoff |
-| All retries exhausted | That chunk is skipped, rest of deck is returned |
-| Server crash mid-pipeline | Semaphore always released in `finally` — no slot leak |
-
-### What the logs look like
-
-```
-INFO  | [a1b2c3d4] Received upload: file='notes.pdf' pending=3/50
-INFO  | [a1b2c3d4] OCR: rendered 4 page(s), total payload 1568.7 KB
-INFO  | [a1b2c3d4] OCR complete — extracted 4320 characters
-INFO  | [a1b2c3d4] LLM-generated title: 'Chemical Reactions'
-INFO  | [a1b2c3d4] Chunked into 5 chunks
-INFO  | [a1b2c3d4] Pipeline started (queued for 0.00s)
-INFO  | [a1b2c3d4] Pipeline done: 12 cards in 8.3s
-INFO  | [a1b2c3d4] 200 OK — 11 cards returned in 8.6s
-
-INFO  | [b2c3d4e5] deck=abc123 retention=62.0% hard_pool=3
-INFO  | [b2c3d4e5] Session xyz789 started — 7 cards (2 bonus)
-```
+- **PDF → Flashcards in seconds** — upload any typed or handwritten PDF
+- **FSRS scheduling** — scientifically proven spaced repetition, not just random review
+- **Bonus rounds** — hard cards from last 3 sessions secretly reappear, worth 2× points
+- **Dynamic retention tracking** — the worse your retention, the more reinforcement you get
+- **Chat with your notes** — RAG-powered AI tutor trained only on your uploaded PDF
+- **Streak + points system** — daily motivation without being annoying
+- **Onboarding profile** — grade, stream, subjects, and weak areas for personalised generation
+- **Handwritten OCR** — scanned or handwritten notes work too
 
 ---
 
-## 📁 Project Structure
-
-```
-flashcard-engine/
-│
-├── api/
-│   ├── main.py              # FastAPI app, lifespan, /health endpoint
-│   ├── logger.py            # Structured logging
-│   ├── models.py            # Pydantic response models
-│   └── routes/
-│       ├── upload.py        # POST /upload — back-pressure, dual timeout
-│       ├── sessions.py      # Session start/review/end + bonus card logic
-│       ├── stats.py         # Weekly report, retention, weakest topics
-│       ├── decks.py         # Deck CRUD
-│       ├── auth.py          # JWT auth
-│       └── chat.py          # RAG chat with notes
-│
-├── pipeline/
-│   ├── ingest.py            # PDF classifier → text or handwritten path
-│   ├── ocr.py               # Groq vision OCR for handwritten PDFs
-│   ├── chunk.py             # LangChain text splitting
-│   ├── generate.py          # LLM card generation + retry
-│   ├── dedupe.py            # Near-duplicate removal (difflib)
-│   └── output.py            # JSON deck serialisation
-│
-├── srs/
-│   ├── scheduler.py         # FSRS wrapper — apply_review(), due date calc
-│   └── queue.py             # Session queue builder — due + new + bonus
-│
-├── db/
-│   ├── sessions.py          # Session CRUD, retention calc, hard card query
-│   ├── reviews.py           # Card FSRS state read/write
-│   ├── stats.py             # Weekly report generation
-│   ├── decks.py             # Deck persistence
-│   └── client.py            # Supabase client singleton
-│
-└── tests/
-    ├── test_pipeline.py     # 10 pipeline unit tests
-    ├── test_api.py          # 12 API integration tests
-    ├── test_srs.py          # 28 FSRS + queue + points tests
-    ├── test_ocr.py          # 24 OCR classifier + vision tests
-    └── stress_test.py       # 50-concurrent-request semaphore test
-```
-
----
-
-## 🗺️ Roadmap
-
-| Phase | Feature | Status |
-|---|---|---|
-| Phase 1 | PDF → JSON pipeline | ✅ Complete |
-| Phase 2 | FastAPI backend + concurrency | ✅ Complete |
-| Phase 3 | Supabase auth + persistence | ✅ Complete |
-| Phase 4 | FSRS spaced repetition | ✅ Complete |
-| Phase 4b | Dynamic bonus cards by retention | ✅ Complete |
-| Phase 4c | Handwritten PDF OCR via LLM vision | ✅ Complete |
-| Phase 5 | Next.js frontend | ✅ Complete |
-| Phase 6 | RAG chat with your own notes | ✅ Complete |
-| Phase 7 | Personalization by grade/stream | 🔜 Next |
-
----
-
-## 🧰 Tech Stack
-
-| Layer | Technology | Why |
-|---|---|---|
-| PDF text extraction | PyMuPDF | Fast, no external binary dependencies |
-| Handwritten OCR | Groq Vision (llama-4-scout) | Same API key, no Tesseract dependency |
-| Text chunking | LangChain | Overlap-aware splitting, easy separator config |
-| Card generation | Groq API (gpt-oss-20b) | Fast inference, generous free tier |
-| Retry logic | tenacity | Declarative, handles rate limits cleanly |
-| API server | FastAPI | Auto-docs, async, Pydantic validation |
-| Concurrency | asyncio.Semaphore + ThreadPoolExecutor | Non-blocking queue, isolated threads |
-| Spaced repetition | py-fsrs v6 | Science-backed, actively maintained |
-| Database | Supabase (PostgreSQL) | Auth + storage in one, real-time ready |
-| Frontend | Next.js 16 + React 19 | App Router, Turbopack dev server |
-| Styling | Tailwind CSS v4 | Utility-first, no config file needed |
-
----
+## Built By
 
 <div align="center">
 
-**Built with 🌸 by Saksham**
+**Saksham Gupta**
+
+*Building AI products that actually help students learn*
+
+<br/>
+
+[![GitHub](https://img.shields.io/badge/GitHub-Sakshammp4-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Sakshammp4)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-sakshamgupta036-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/sakshamgupta036/)
+[![YouTube](https://img.shields.io/badge/YouTube-SakshaM700X-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/@SakshaM700X/videos)
+
+<br/>
+
+---
 
 *Not just a flashcard app. A memory engine.*
 

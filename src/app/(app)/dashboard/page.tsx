@@ -498,9 +498,6 @@ interface Deck {
   id: string;
   title: string;
   card_count: number;
-}
-
-interface DeckStats {
   due_today: number;
 }
 
@@ -650,33 +647,13 @@ export default function DashboardPage() {
         if (controller.signal.aborted) return;
         setReport(reportRes.data);
 
-        // Check due_today for each deck in parallel
+        // due_today now comes directly from the deck list — no extra API calls
         const decks = decksRes.data;
         setTotalDecks(decks.length);
         if (decks.length > 0) {
-          const statsResults = await Promise.allSettled(
-            decks.map((d) =>
-              api.get<DeckStats>(`/decks/${d.id}/stats`, {
-                signal: controller.signal,
-              })
-            )
-          );
-
-          if (controller.signal.aborted) return;
-
-          const due: DueDeck[] = [];
-          statsResults.forEach((result, i) => {
-            if (
-              result.status === "fulfilled" &&
-              result.value.data.due_today > 0
-            ) {
-              due.push({
-                id: decks[i].id,
-                title: decks[i].title,
-                due_today: result.value.data.due_today,
-              });
-            }
-          });
+          const due: DueDeck[] = decks
+            .filter((d) => (d.due_today ?? 0) > 0)
+            .map((d) => ({ id: d.id, title: d.title, due_today: d.due_today }));
           setDueDecks(due);
         }
       } catch {

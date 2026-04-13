@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from supabase import Client
 
 from pipeline.generate import Flashcard
@@ -42,15 +44,47 @@ def save_deck(
 
 
 def get_user_decks(client: Client, user_id: str) -> list[dict]:
-    """Return all decks owned by user_id, newest first."""
-    result = (
+    """Return all decks owned by user_id, newest first, with due_today count."""
+    decks = (
         client.table("decks")
         .select("id, title, source, card_count, created_at")
         .eq("user_id", user_id)
         .order("created_at", desc=True)
         .execute()
-    )
-    return result.data
+    ).data
+    if not decks:
+        return decks
+
+    # Build card_id → deck_id map in one query
+    deck_ids = [d["id"] for d in decks]
+    cards = (
+        client.table("cards")
+        .select("id, deck_id")
+        .in_("deck_id", deck_ids)
+        .execute()
+    ).data
+    card_to_deck = {c["id"]: c["deck_id"] for c in cards}
+
+    # Count due cards per deck in one query (filter server-side by due_date ≤ now)
+    due_by_deck: dict[str, int] = {d["id"]: 0 for d in decks}
+    if card_to_deck:
+        now = datetime.now(timezone.utc).isoformat()
+        due_rows = (
+            client.table("card_reviews")
+            .select("card_id")
+            .eq("user_id", user_id)
+            .in_("card_id", list(card_to_deck.keys()))
+            .lte("due_date", now)
+            .execute()
+        ).data
+        for r in due_rows:
+            deck_id = card_to_deck.get(r["card_id"])
+            if deck_id:
+                due_by_deck[deck_id] += 1
+
+    for d in decks:
+        d["due_today"] = due_by_deck[d["id"]]
+    return decks
 
 
 def delete_deck(client: Client, deck_id: str, user_id: str) -> bool:

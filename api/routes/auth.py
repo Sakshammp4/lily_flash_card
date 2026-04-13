@@ -72,8 +72,10 @@ async def login(body: LoginRequest):
         result = get_anon_client().auth.sign_in_with_password(
             {"email": body.email, "password": body.password}
         )
-    except AuthApiError as e:
-        raise HTTPException(status_code=401, detail=str(e))
+    except AuthApiError:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
     return {
         "access_token": result.session.access_token,
         "token_type": "bearer",

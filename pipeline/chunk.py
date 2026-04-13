@@ -4,8 +4,8 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 # Chunk size tuned for flashcard granularity:
 # large enough to carry a full concept, small enough to map to 1-2 cards.
-_CHUNK_SIZE = 1000
-_CHUNK_OVERLAP = 150
+_CHUNK_SIZE = 2000
+_CHUNK_OVERLAP = 200
 
 
 def chunk_text(text: str) -> list[str]:

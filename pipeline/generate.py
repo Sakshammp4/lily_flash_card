@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import threading
+import time
 
 from dotenv import load_dotenv
 from langchain_core.prompts import ChatPromptTemplate
@@ -298,6 +299,9 @@ def generate_cards_for_chunk(chunk: str, user_context: dict | None = None) -> li
         raise ValueError(f"Card schema validation failed: {e}") from e
 
 
+_MAX_CHUNKS = 12  # cap to stay within model TPM limits across the worst-case PDF
+
+
 def generate_deck(chunks: list[str], user_context: dict | None = None) -> list[Flashcard]:
     """
     Generate flashcards for all chunks and return the combined deck.
@@ -307,6 +311,12 @@ def generate_deck(chunks: list[str], user_context: dict | None = None) -> list[F
         chunks: List of text chunks from the PDF.
         user_context: Optional student profile dict. Passed to every chunk call.
     """
+    if len(chunks) > _MAX_CHUNKS:
+        logger.warning(
+            f"PDF produced {len(chunks)} chunks — capping at {_MAX_CHUNKS} to stay within rate limits."
+        )
+        chunks = chunks[:_MAX_CHUNKS]
+
     deck: list[Flashcard] = []
     failed = 0
     for i, chunk in enumerate(chunks, 1):
@@ -316,6 +326,8 @@ def generate_deck(chunks: list[str], user_context: dict | None = None) -> list[F
         except (RuntimeError, ValueError) as e:
             failed += 1
             print(f"      WARNING: chunk {i}/{len(chunks)} skipped — {e}")
+        if i < len(chunks):
+            time.sleep(1)  # spread token usage to stay within TPM limit
     if failed:
         print(f"      {failed}/{len(chunks)} chunks failed. Cards generated from the rest.")
     return deck

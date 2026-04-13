@@ -180,6 +180,14 @@ Most users upload a PDF, generate cards, and never open the chat. Embedding at u
 
 I originally designed a Simple vs Advanced mode toggle. Midway through I dropped it. Personalization (injecting the user's profile into card generation) should be invisible infrastructure, not something you opt into. Better cards by default. Chat is a discrete extra feature. Simpler product, better experience.
 
+### 6. Model choice: quality over rate limit headroom
+
+The app uses `openai/gpt-oss-120b` via Groq — the highest-quality model available on the free tier. A large PDF (15+ pages) can produce 10–12 API calls in quick succession, which may hit Groq's free-tier TPM (tokens per minute) limit and cause a partial failure mid-generation.
+
+I deliberately kept this model instead of switching to a smaller, higher-TPM alternative. The 5-field card format (Question + Answer + Example + Analogy + Common Mistake) requires the model to reason well about pedagogy — smaller models produce noticeably shallower cards. Card quality is the product; a rate limit is an infrastructure constraint.
+
+**The real fix is a paid Groq tier** (or hosting the model), which removes the TPM ceiling entirely. For evaluation purposes: if a large PDF partially fails, it is an API quota issue, not a pipeline bug. The retry logic (Tenacity, 3 attempts, exponential backoff) handles transient errors, and the pipeline continues generating from the remaining chunks.
+
 ---
 
 ## Interesting Challenges

@@ -64,6 +64,12 @@ interface SessionCard {
   is_historical: boolean;
 }
 
+interface ReviewHistoryItem {
+  card: SessionCard;
+  grade: number;
+  pointsEarned: number;
+}
+
 interface StartResponse {
   session_id: string;
   queue: SessionCard[];
@@ -168,6 +174,9 @@ export default function SessionPage() {
   const [streak, setStreak] = useState(0);
   const [summary, setSummary] = useState<EndResponse | null>(null);
 
+  // Track review history for "Previous" button functionality
+  const [reviewHistory, setReviewHistory] = useState<ReviewHistoryItem[]>([]);
+
   // Card content shown during flip — swapped at mid-flip so the transition hides the swap
   const [showAnswer, setShowAnswer] = useState(false);
   const [isResumed, setIsResumed] = useState(false);
@@ -239,6 +248,13 @@ export default function SessionPage() {
           { card_id: card.id, grade, is_historical: card.is_historical }
         );
 
+        // Save to history for "Previous" button
+        setReviewHistory((prev) => [...prev, {
+          card,
+          grade,
+          pointsEarned: data.points_earned
+        }]);
+
         if (data.points_earned > 0) {
           setFloatAmount(data.points_earned);
           setFloatKey((k) => k + 1);
@@ -274,6 +290,27 @@ export default function SessionPage() {
     },
     [queue, currentIndex]
   );
+
+  // ── Go to previous card ──
+  const handlePrevious = useCallback(() => {
+    if (reviewHistory.length === 0 || currentIndex === 0) return;
+
+    const lastReview = reviewHistory[reviewHistory.length - 1];
+
+    // Remove points earned from last review
+    if (lastReview.pointsEarned > 0) {
+      setSessionPoints((p) => Math.max(0, p - lastReview.pointsEarned));
+    }
+
+    // Remove last review from history
+    setReviewHistory((prev) => prev.slice(0, -1));
+
+    // Go back to previous card
+    setCurrentIndex((idx) => idx - 1);
+    setShowAnswer(false);
+    setFeedback(null);
+    setPhase("question");
+  }, [reviewHistory, currentIndex]);
 
   const card = queue[currentIndex];
   const progress = queue.length > 0 ? Math.round((currentIndex / queue.length) * 100) : 0;
@@ -478,23 +515,45 @@ export default function SessionPage() {
         {/* Action buttons */}
         <div className="mt-6 w-full max-w-xl">
           {phase === "question" && (
-            <button onClick={handleFlip} className="btn-primary w-full text-base flex items-center justify-center gap-2">
-              <IconCards className="w-5 h-5" />
-              Flip Card
-            </button>
+            <div className="flex flex-col gap-3">
+              <button onClick={handleFlip} className="btn-primary w-full text-base flex items-center justify-center gap-2">
+                <IconCards className="w-5 h-5" />
+                Flip Card
+              </button>
+              {reviewHistory.length > 0 && (
+                <button
+                  onClick={handlePrevious}
+                  className="btn-secondary w-full text-sm flex items-center justify-center gap-2"
+                >
+                  <IconArrowLeft className="w-4 h-4" />
+                  Previous Card
+                </button>
+              )}
+            </div>
           )}
 
           {phase === "answer" && (
-            <div className="grid grid-cols-4 gap-3">
-              {GRADES.map(({ grade, label, color }) => (
+            <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-4 gap-3">
+                {GRADES.map(({ grade, label, color }) => (
+                  <button
+                    key={grade}
+                    onClick={() => handleGrade(grade)}
+                    className={`font-bold text-sm py-3 rounded-full transition-colors ${color}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {reviewHistory.length > 0 && (
                 <button
-                  key={grade}
-                  onClick={() => handleGrade(grade)}
-                  className={`font-bold text-sm py-3 rounded-full transition-colors ${color}`}
+                  onClick={handlePrevious}
+                  className="btn-secondary w-full text-sm flex items-center justify-center gap-2"
                 >
-                  {label}
+                  <IconArrowLeft className="w-4 h-4" />
+                  Previous Card
                 </button>
-              ))}
+              )}
             </div>
           )}
 

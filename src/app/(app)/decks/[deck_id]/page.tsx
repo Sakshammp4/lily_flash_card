@@ -31,6 +31,14 @@ function IconChevron({ className, expanded }: { className?: string; expanded?: b
   );
 }
 
+function IconCheck({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface Card {
@@ -108,8 +116,10 @@ function DifficultyBadge({ level }: { level: string }) {
 
 // ── Expandable card item ─────────────────────────────────────────────────────
 
-function CardItem({ card, index }: { card: Card; index: number }) {
+function CardItem({ card, index, deckId, onReset }: { card: Card; index: number; deckId: string; onReset?: () => void }) {
   const [expanded, setExpanded] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState(false);
 
   const extras = [
     { label: "Example", value: card.example },
@@ -117,6 +127,23 @@ function CardItem({ card, index }: { card: Card; index: number }) {
     { label: "Analogy", value: card.analogy },
     { label: "Common Mistake", value: card.common_mistake },
   ].filter((e) => e.value);
+
+  async function handleReset() {
+    if (resetting) return;
+    setResetting(true);
+    try {
+      await api.post(`/decks/${deckId}/cards/${card.id}/reset`);
+      setResetSuccess(true);
+      setTimeout(() => {
+        setResetSuccess(false);
+        onReset?.();
+      }, 1500);
+    } catch {
+      // Silently fail - card will just not show reset state
+    } finally {
+      setResetting(false);
+    }
+  }
 
   return (
     <div className={`deck-card ${expanded ? "deck-card-expanded" : ""} animate-fade-in-up`} style={{ animationDelay: `${index * 50}ms` }}>
@@ -176,6 +203,31 @@ function CardItem({ card, index }: { card: Card; index: number }) {
               ))}
             </div>
           )}
+
+          {/* Reset progress button */}
+          <div className="mt-4 pt-4 border-t border-[var(--color-border-subtle)]">
+            <button
+              onClick={handleReset}
+              disabled={resetting || resetSuccess}
+              className={`flex items-center gap-2 text-xs font-bold transition-all ${
+                resetSuccess
+                  ? "text-green-600"
+                  : "text-[var(--color-text-muted)] hover:text-[var(--color-brand-black)]"
+              }`}
+            >
+              {resetSuccess ? (
+                <>
+                  <IconCheck className="w-4 h-4" />
+                  Reset to New
+                </>
+              ) : (
+                <>
+                  <IconReset className={`w-4 h-4 ${resetting ? "animate-spin" : ""}`} />
+                  {resetting ? "Resetting..." : "Reset to New"}
+                </>
+              )}
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -194,6 +246,15 @@ function IconChevronDown({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
       <polyline points="6 9 12 15 18 9" />
+    </svg>
+  );
+}
+
+function IconReset({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
     </svg>
   );
 }
@@ -681,7 +742,18 @@ export default function DeckPage() {
             </p>
           </div>
         ) : (
-          deck.cards.map((card, index) => <CardItem key={card.id} card={card} index={index} />)
+          deck.cards.map((card, index) => (
+              <CardItem
+                key={card.id}
+                card={card}
+                index={index}
+                deckId={deck_id}
+                onReset={() => {
+                  // Refresh stats after card reset
+                  api.get<DeckStats>(`/decks/${deck_id}/stats`).then(({ data }) => setStats(data));
+                }}
+              />
+            ))
         )}
       </div>
 

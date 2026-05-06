@@ -5,6 +5,46 @@
 
 ## Change Log
 
+### [2026-05-06] 18:00 — Reset Card + Previous Button Features
+
+**WHAT changed:** Frontend (`lily-flashcard`) — `src/app/(app)/decks/[deck_id]/page.tsx`, `src/app/(app)/decks/[deck_id]/session/page.tsx`
+
+**WHY it changed:** Students need two recovery mechanisms: (1) reset a single card when they realize they've mis-learned it, without nuking the whole deck, and (2) go back to the previous card during a study session to correct a mistaken rating.
+
+**HOW it was done:**
+
+---
+
+#### Feature 1 — Reset Single Card Progress
+- **File:** `src/app/(app)/decks/[deck_id]/page.tsx`
+- Added `IconReset` SVG component (circular arrow icon)
+- Modified `CardItem` component to accept `deckId` and `onReset` props
+- Added reset button in expanded card view (below answer extras)
+- Button states: default → "Reset to New" → spinning while loading → green checkmark on success
+- API call: `POST /decks/{deck_id}/cards/{card_id}/reset`
+- On success: refreshes deck stats via `GET /decks/{deck_id}/stats`
+
+---
+
+#### Feature 2 — Previous Button During Study Session
+- **File:** `src/app/(app)/decks/[deck_id]/session/page.tsx`
+- Added `ReviewHistoryItem` interface to track reviewed cards
+- Added `reviewHistory` state array to store `{card, grade, pointsEarned}` for each review
+- Implemented `handlePrevious` callback:
+  - Subtracts points earned from last review from `sessionPoints`
+  - Removes last review from history
+  - Decrements `currentIndex` to show previous card
+  - Resets to `phase: "question"` with answer hidden
+- Added Previous button in both "question" and "answer" phases
+- Button only visible when `reviewHistory.length > 0` (at least one card reviewed)
+- Uses existing `IconArrowLeft` component with `btn-secondary` styling
+
+**Side effects / Warnings:**
+- The backend `POST /decks/{deck_id}/cards/{card_id}/reset` endpoint must exist for the reset feature to work. Frontend silently fails if the endpoint is missing.
+- The Previous button only tracks history within the current session. If the page is refreshed, history is lost. The card ratings are not "undone" on the backend — they are simply re-reviewed when the user rates the card again.
+
+---
+
 ### [2026-04-11] 23:59 — Phase 5.8: UX Polish + Sidebar Redesign + Session Resume UI + Backend Bug Fixes
 
 **WHAT changed:** Frontend (`lily-flashcard`) — `globals.css`, card flip component, sidebar, deck page, dashboard zero-state, `UploadParamWatcher`. Backend (`flashcard-engine`) — `db/reviews.py`, `db/sessions.py`, `db/stats.py`, `db/decks.py`, `srs/scheduler.py`, `api/routes/auth.py`, `api/routes/sessions.py`. New endpoint added. All 44 tests passing.
